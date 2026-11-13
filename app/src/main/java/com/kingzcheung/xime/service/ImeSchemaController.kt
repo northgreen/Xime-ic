@@ -46,6 +46,53 @@ internal fun nextSchemaId(schemaIds: List<String>, currentSchemaId: String): Str
  * 共享状态通过 service 引用访问。
  */
 internal class ImeSchemaController(private val service: XimeInputMethodService) {
+    private val schemaRequests = SchemaRequestEpoch()
+
+    /** 会话恢复与用户切换共用串行队列，主线程绝不等待词库导出持有的引擎锁。 */
+    internal fun restoreOnStartInput(attribute: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        val request = schemaRequests.newRestore(restarting)
+        FileLogger.i(XimeInputMethodService.TAG, "schema restore queued: restart=$restarting")
+        val editor = android.view.inputmethod.EditorInfo().apply { inputType = attribute?.inputType ?: 0 }
+        service.keyRouter.postRimeJob {
+            if (!schemaRequests.isCurrent(request) || !com.kingzcheung.xime.rime.RimeEngine.isInitialized()) return@postRimeJob
+            if (service.rimeEngine.isMaintaining()) return@postRimeJob
+            val saved = SettingsPreferences.getCurrentSchema(service)
+            val current = service.rimeEngine.getCurrentSchema()
+            val available = service.rimeEngine.getAvailableSchemas()
+            val requestedHandwriting = isHandwritingSchema(saved)
+            val handwriting = requestedHandwriting && com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service)
+            val target = when {
+                handwriting -> saved
+                requestedHandwriting -> available.firstOrNull() ?: saved
+                saved in available || SchemaManager.isSchemaCompiled(service, saved) -> saved
+                available.isNotEmpty() -> available.first()
+                else -> saved
+            }
+            if (!handwriting && target != current) {
+                applyPageSizeSetting(target)
+                if (!schemaRequests.isCurrent(request)) return@postRimeJob
+                if (!service.rimeEngine.switchSchema(target)) return@postRimeJob
+            } else if (!handwriting) service.rimeEngine.clearComposition()
+            if (!schemaRequests.isCurrent(request)) return@postRimeJob
+            if (target != saved) SchemeStore.setCurrent(service, target)
+            service.sessionController.restorePersistedSchemaOptions()
+            val ascii = if (handwriting) {
+                EditorInfoClassifier.isPasswordEditor(editor).also { service.rimeEngine.setOption("ascii_mode", it) }
+            } else if (request.initializeAscii) service.asciiModeController.applyStartDecision(editor) else service.rimeEngine.isAsciiMode()
+            withContext(Dispatchers.Main) {
+                if (!schemaRequests.isCurrent(request)) return@withContext
+                if (requestedHandwriting && !handwriting) {
+                    Toast.makeText(service, tr(R.string.s_qingxianxiazaishouxiemoxing), Toast.LENGTH_LONG).show()
+                }
+                service.sessionController.updateSchemaName()
+                service.uiState.value = service.uiState.value.copy(isAsciiMode = ascii)
+                service.updateUI()
+                // 初始布局已在onStartInput设置；晚到恢复只同步ASCII，不覆盖用户等待时选的面板。
+                service.keyboardViewModel.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(ascii, target))
+                schemaRequests.didRestore(request)
+            }
+        }
+    }
     internal fun reloadConfig() {
 
         service.mainHandler.post {
@@ -221,6 +268,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     }
 
     internal fun switchSchema(schemaId: String) {
+        val request = schemaRequests.newSwitch()
         if (isHandwritingSchema(schemaId)) {
             // 检查手写模型文件是否已下载
             if (!com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service)) {
@@ -249,8 +297,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         // 切离手写方案时释放手写引擎
         com.kingzcheung.xime.handwriting.HandwritingEngine.release()
         service.keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
-        try {
-            SchemeStore.setCurrent(service, schemaId)
+        SchemeStore.setCurrent(service, schemaId)
+        service.keyRouter.postRimeJob {
+          if (!schemaRequests.isCurrent(request)) return@postRimeJob
+          try {
             // 用户自定义候选词数：先写 custom.yaml 再切方案，Rime 会自动加载
             applyPageSizeSetting(schemaId)
             // 部署/编译进行中 switchSchema 返回 false（不阻塞等待），
@@ -258,8 +308,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             if (!service.rimeEngine.switchSchema(schemaId)) {
                 if (service.rimeEngine.isMaintaining()) {
                     FileLogger.w(XimeInputMethodService.TAG, "switchSchema skipped: deployment in progress")
-                    Toast.makeText(service, tr(R.string.s_cikubushuzhong_qingshaohouzaiq_7d5ce), Toast.LENGTH_SHORT).show()
-                    return
+                    withContext(Dispatchers.Main) {
+                        if (schemaRequests.isCurrent(request)) Toast.makeText(service, tr(R.string.s_cikubushuzhong_qingshaohouzaiq_7d5ce), Toast.LENGTH_SHORT).show()
+                    }
+                    return@postRimeJob
                 }
                 // 引擎切换失败（常见：方案未部署/不在 schema_list，老版本升级残留）。
                 // 必须回滚偏好到引擎实际方案：偏好留着目标值会让 UI 状态与引擎
@@ -267,19 +319,25 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 // getCurrentSchema 无会话时返回空串——此时不动偏好，保留原值由
                 // IME 重启的恢复逻辑兜底，避免把空串写进偏好与 user.yaml
                 val actual = service.rimeEngine.getCurrentSchema()
+                if (!schemaRequests.isCurrent(request)) return@postRimeJob
                 if (actual.isNotEmpty()) {
                     SchemeStore.setCurrent(service, actual)
                 }
                 FileLogger.w(XimeInputMethodService.TAG, "switchSchema failed: target=$schemaId actual=$actual")
-                Toast.makeText(service, tr(R.string.s_fanganweibushu_qingzaifangangu_63cf5), Toast.LENGTH_SHORT).show()
-                return
+                withContext(Dispatchers.Main) {
+                    if (schemaRequests.isCurrent(request)) Toast.makeText(service, tr(R.string.s_fanganweibushu_qingzaifangangu_63cf5), Toast.LENGTH_SHORT).show()
+                }
+                return@postRimeJob
             }
+            if (!schemaRequests.isCurrent(request)) return@postRimeJob
             val ascii = service.asciiModeController.applySchemaDefault(schemaId)
             // 标点默认值也由方案声明：ascii_punct reset:1 时不覆盖；
             // 未声明或 reset:0 的普通中文方案保持原有「非 ascii 时用中文标点」。
             if (!ascii && SchemaManager.schemaSwitchReset(service, schemaId, "ascii_punct") != 1) {
                 service.rimeEngine.setOption("ascii_punct", false)
             }
+            withContext(Dispatchers.Main) {
+            if (!schemaRequests.isCurrent(request)) return@withContext
             service.uiState.value = service.uiState.value.copy(isAsciiMode = ascii)
             service.sessionController.updateSchemaName()
             service.updateUI()
@@ -289,9 +347,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     ascii, schemaId
                 )
             )
+            }
             // 切换成功不弹 Toast：键盘/候选栏已经能看出当前方案，避免打断输入
         } catch (e: Exception) {
             FileLogger.e(XimeInputMethodService.TAG, "Failed to switch schema", e)
+        }
         }
     }
     

@@ -2347,86 +2347,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         FileLogger.setVerboseLoggingEnabled(verboseLogging)
         keyRouter.postRimeJob { rimeEngine.setVerboseLogging(verboseLogging) }
         
-        if (RimeEngine.isInitialized()) {
-            // 部署/全量编译进行中：不执行 schema 切换（switchSchema 会等待 rimeLock，
-            // 60MB 词库编译可达 30s+，主线程等待会导致 ANR）。部署完成后
-            // initRimeEngine 的流程会自动切换到正确方案，这里只做 UI 状态恢复。
-            if (!rimeEngine.isMaintaining()) {
-                val savedSchema = SettingsPreferences.getCurrentSchema(this)
-                val currentSchema = rimeEngine.getCurrentSchema()
-                val availableSchemas = rimeEngine.getAvailableSchemas()
-                debugLog("onStartInput: saved=$savedSchema, current=$currentSchema, available=${availableSchemas.joinToString()}")
-                
-                val actualSchema: String
-                when {
-                    isHandwritingSchema(savedSchema) -> {
-                        debugLog("onStartInput: saved schema is handwriting, checking model files")
-                        val hwDir = com.kingzcheung.xime.model.ModelStorage.getModelDir(this, "ochwpro")
-                        com.kingzcheung.xime.model.ModelStorage.migrateLegacyForModel(this, "ochwpro")
-                        val modelFile = java.io.File(hwDir, "ochwpro.onnx")
-                        val charIndexFile = java.io.File(hwDir, "char_index.json")
-                        if (!modelFile.exists() || !charIndexFile.exists()) {
-                            FileLogger.w(TAG, "Handwriting model not found, falling back to first available schema")
-                            android.widget.Toast.makeText(
-                                this, tr(R.string.s_qingxianxiazaishouxiemoxing), android.widget.Toast.LENGTH_LONG
-                            ).show()
-                            val fallbackSchema = if (availableSchemas.isNotEmpty()) {
-                                availableSchemas.first()
-                            } else {
-                                savedSchema
-                            }
-                            schemaController.applyPageSizeSetting(fallbackSchema)
-                            rimeEngine.switchSchema(fallbackSchema)
-                            SchemeStore.setCurrent(this, fallbackSchema)
-                            actualSchema = fallbackSchema
-                        } else {
-                            debugLog("onStartInput: saved schema is handwriting, keeping handwriting mode")
-                            keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.HANDWRITING)
-                            // 手写模型按"用键盘时加载"管理：不在此加载/重载，
-                            // 布局创建（LaunchedEffect）与落笔时的 predict 自愈兜底
-                            actualSchema = savedSchema
-                        }
-                    }
-                    savedSchema in availableSchemas -> {
-                        if (savedSchema != currentSchema) {
-                            debugLog("onStartInput: Switching to saved schema: $savedSchema")
-                            schemaController.applyPageSizeSetting(savedSchema)
-                            rimeEngine.switchSchema(savedSchema)
-                        } else {
-                            // 方案未变：select_schema 会重建全部 processor/translator（连用户词典一起重开），
-                            // 而 current==saved 已证明当前会话的引擎应用了该方案（会话重建后 current 是
-                            // ".default"）。这里跳过重建，只兜底清一次上轮可能残留的组合态
-                            //（原实现靠 ApplySchema 的 context.Clear 顺带完成）。
-                            debugLog("onStartInput: Schema already active, skip redundant switch")
-                            rimeEngine.clearComposition()
-                        }
-                        actualSchema = savedSchema
-                    }
-                    SchemaManager.isSchemaCompiled(this@XimeInputMethodService, savedSchema) -> {
-                        debugLog("onStartInput: Schema compiled but not in get_schema_list, switching anyway")
-                        schemaController.applyPageSizeSetting(savedSchema)
-                        rimeEngine.switchSchema(savedSchema)
-                        actualSchema = savedSchema
-                    }
-                    availableSchemas.isNotEmpty() -> {
-                        val fallbackSchema = availableSchemas.first()
-                        debugLog("onStartInput: savedSchema '$savedSchema' not available, falling back to '$fallbackSchema'")
-                        schemaController.applyPageSizeSetting(fallbackSchema)
-                        rimeEngine.switchSchema(fallbackSchema)
-                        SchemeStore.setCurrent(this, fallbackSchema)
-                        actualSchema = fallbackSchema
-                    }
-                    else -> actualSchema = savedSchema
-                }
-                sessionController.updateSchemaName()
-                
-                // 从 user.yaml 恢复方案选项（中/西、简/繁等，含 ascii_mode）
-                sessionController.restorePersistedSchemaOptions()
-                updateUI()
-            } else {
-                debugLog("onStartInput: deployment in progress, skipping schema switch")
-            }
-        }
+        schemaController.restoreOnStartInput(attribute, restarting)
 
         uiState.value = uiState.value.copy(
             inputSessionId = System.nanoTime(),
@@ -2441,7 +2362,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (RimeEngine.isInitialized() && !restarting) {
             // ascii 确定性决策：默认中文（英文态不跨收起存活），密码框临时英文。
             // 不读引擎当前值——上次会话收起时的落点不再决定本次初始状态
-            val startAscii = asciiModeController.applyStartDecision(attribute)
+            // 初始布局只依赖编辑框与方案声明；阻塞引擎设置在恢复队列完成。
+            val savedSchema = SettingsPreferences.getCurrentSchema(this)
+            val startAscii = EditorInfoClassifier.isPasswordEditor(attribute) || SchemaManager.isAsciiDefaultSchema(this, savedSchema)
             FileLogger.i(TAG, "onStartInput: reset keyboard, startAscii=$startAscii")
             uiState.value = uiState.value.copy(isAsciiMode = startAscii)
             // currentSchemaId 为空（如引擎重建后 updateSchemaName 尚未完成）时，

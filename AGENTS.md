@@ -12,6 +12,7 @@
 ## 用户词典
 用户词典文本码表导入不设总文件大小上限；`UserDictIoManager` 先流式暂存并校验再交给 Rime，禁止恢复整文件字节/文本双份读取。空文件、二进制和词库快照的格式校验仍须保留。
 用户词库浏览使用原生导出到 `noBackupFilesDir/userdict_browse` 临时磁盘快照，逐行计数/搜索且每页最多200条，禁止经 `readUserDictText` 整库字符串再解析列表。活跃快照不能放cacheDir（大词库可能触发系统回收）；快照须核对行数和终止符、取消/退出清理，进程首次创建时清理遗留文件；单条异常记录超过65536字符须明确报错，不得无界读取。
+大词库导出会长时间持有 `RimeEngine.rimeLock`；IME `onStartInput` 恢复和显式方案切换的阻塞式native操作必须投递 `postRimeJob`，禁止主线程等待。恢复请求合并须保留尚未执行的新会话ASCII初始化，不能取消用户显式切换或覆盖等待期间选中的面板。
 
 ## 插件开发
 - 插件源码为 TypeScript 模块（`plugins/<name>/main.ts` + `manifest.json` + `resources/`）：用 `definePlugin({...})` 定义扩展点并 `export default plugin`；由 Rust CLI `xipm` 编译为 IIFE 单文件 main.js（产物 `var plugin = (...)()` = 宿主 `globalThis.plugin`，QuickJS 执行）
