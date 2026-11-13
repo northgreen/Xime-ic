@@ -692,6 +692,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onCreate() {
         super.onCreate()
+        personalLanguageLearning.load()
         // 允许 IME 窗口绘制到摄像头挖孔/刘海区域（横屏时背景覆盖全屏）
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             window.window?.attributes?.layoutInDisplayCutoutMode =
@@ -2314,6 +2315,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        personalLanguageLearning.resetSession(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         loadDarkModePreference()
 
@@ -2502,6 +2504,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        personalLanguageLearning.onSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart)
         // 自身写入 InputConnection 会同步触发本回调，处理中直接忽略，避免递归
         if (!selectionUpdateGate.tryEnter()) return
         try {
@@ -2736,6 +2739,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onFinishInput() {
         super.onFinishInput()
+        personalLanguageLearning.resetSession()
         inlineSuggestionManager?.clear()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         // 会话结束：引擎 ascii 归位默认中文，英文态不跨会话残留
@@ -2746,6 +2750,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        personalLanguageLearning.resetSession()
         // 手写模型轻量，按"用键盘时加载、键盘收起即卸载"管理：输入会话结束
         // （收起键盘/焦点离开）即释放，:inference 侧同步卸载模型；未初始化时
         // release() 幂等空操作。下次落笔由 predict 自愈或布局重建重载。
@@ -2754,6 +2759,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        personalLanguageLearning.resetSession()
         clearInputState()
         recentClipboardItemsState.value = emptyList()
         // 键盘隐藏时重置快捷发送表单临时态：表单开启状态下直接隐藏键盘（未走 onClose）
@@ -2783,6 +2789,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
     
     private fun clearInputState() {
+        personalLanguageLearning.invalidate()
         closeToolPanel()
         // 输入会话结束：关闭残留的面板页面（表情/符号等 overlay），
         // 避免下次键盘弹出时在候选栏上方渲染上次的面板背景
@@ -3057,6 +3064,21 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     /** 插件下行事件投递器（input_changed / text_committed，敏感输入豁免）。 */
     internal val pluginEvents = PluginEventDispatcher(this)
+    internal val personalLanguageLearning = PersonalLanguageLearning(this)
+    private var personalLearningWriteDepth = 0
+    private var lastEditorWriteAccepted = false
+
+    internal fun commitTextForPersonalLearning(text: String): Boolean {
+        personalLearningWriteDepth++
+        try {
+            lastEditorWriteAccepted = false
+            commitText(text)
+            return lastEditorWriteAccepted && personalLanguageLearning.context() != null &&
+                personalLanguageLearning.hasEnglishSuffix(text, requireBoundary = false)
+        } finally {
+            personalLearningWriteDepth--
+        }
+    }
 
     /** 候选词变换协调器（插件 candidate_transform 能力，hotPath：key-processing 线程同步调用）。 */
     internal val candidateTransform = CandidateTransformCoordinator(this)
@@ -3118,6 +3140,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 需在主线程调用。
      */
     internal fun commitTextSilently(text: String, isPaste: Boolean = false) {
+        lastEditorWriteAccepted = false
+        if (personalLearningWriteDepth == 0) personalLanguageLearning.invalidate()
         // 会话日志：上屏文本（用于把按键序列与其最终结果对齐）
         KeyTapLogger.recordCommit(text, isPaste)
         if (uiState.value.quickSendFormFocused) {
@@ -3148,7 +3172,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         // 上屏会让光标前进 text.length，属自身写入
         selfWriteCaret.noteWrite(text.length, android.os.SystemClock.uptimeMillis())
-        currentInputConnection?.commitText(text, 1)
+        personalLanguageLearning.noteEditorWrite(text.length)
+        lastEditorWriteAccepted = currentInputConnection?.commitText(text, 1) == true
+        if (!lastEditorWriteAccepted) personalLanguageLearning.invalidate()
 
         // text_committed 事件：真实上屏才累计/投递（内部编辑器分支已在上方 return；
         // 敏感输入框（密码）不计不投；粘贴性质上屏带 is_paste 标记，见 commitPastedText；

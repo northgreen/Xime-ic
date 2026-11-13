@@ -68,6 +68,7 @@
 ## Jetpack Compose
 预测触摸区域：`keyboard/prediction/` 为无 Android 依赖的前缀模型与命中纯函数；`ui/keyboard/PredictiveTouch*` 管理 Compose 触摸及完整键动作快照。空间分数复用 `CorrectionPriors.personalTouchPriors()` 的内存偏移/σ，个人文件须在后台 `loadPersonalState()`，触摸不得读盘/JNI。邻键侵入严格小于较小键宽/高25%，均匀/缺失先验严格原矩形；原始命中与改派标签必须保留，改派禁学习但native仍接收实际输出的几何先验。仅 `pinyin_simp` 与英文支持，默认关闭，密码框及未知方案保持旧路径。UP 作废输入版本，禁止无关重组恢复旧先验。设备测试必须指定模拟器序列，禁止覆盖用户手机应用
 预测区域可视化通过 `PredictiveTouchOverlay` 后台生成8px采样纹理；布局、先验或个人校准变化时才重建，取消过期工作。DrawScope只绘制缓存图片，禁止每帧密集调用命中函数；后台只能读取数值快照，不能访问LayoutCoordinates或路由回调。
+个人语言预测：`PersonalNextKeyModel` 按schema/ASCII隔离，最多2048条确认编码、每1024次观察衰减，以32次固定先验支撑混合并回退最长3字母后缀；查询在后台执行。`PersonalLanguageLearning` 只采集同会话、可信原始触摸和编辑器核验过的完整确认；中文before/select/commit/after必须同锁，英文逐字上屏仅空格或原词候选确认结算。TapLearningSource只能在同步派发中捕获；改派/语义/程序化来源不学。撤销epoch与检查更新须原子；严格学习选区轨迹独立于旧120ms输出容错。`PersonalLanguageStore` 使用有界队列与AtomicFile，清除代际必须拒绝旧排队样本；禁止扫描Rime用户词库建立个人模型。
 
 For all Compose/Android UI tasks, follow the instructions in
 `.skills/compose-expert/SKILL.md` and consult the reference

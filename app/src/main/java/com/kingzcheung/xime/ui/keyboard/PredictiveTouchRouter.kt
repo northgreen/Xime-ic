@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Rect
 import com.kingzcheung.xime.keyboard.prediction.PredictiveHitTest
 import com.kingzcheung.xime.keyboard.prediction.TouchKey
 import com.kingzcheung.xime.keyboard.prediction.PredictiveRegionSnapshot
+import com.kingzcheung.xime.keyboard.prediction.TapLearningSource
 import com.kingzcheung.xime.keyboard.prediction.TouchCalibration
 import kotlin.math.abs
 
@@ -189,7 +190,7 @@ internal class PredictiveTouchRouter {
             }
             !press.swiped && !press.cursor -> {
                 press.key.recordTap(null, press.origin - press.key.bounds.topLeft, press.learnPersonal)
-                press.key.onClick()
+                TapLearningSource.withTap(press.learnPersonal) { press.key.onClick() }
             }
         }
     }

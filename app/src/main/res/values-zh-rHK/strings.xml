@@ -538,7 +538,11 @@
     <string name="s_bujuyuxianshi">佈局與顯示</string>
     <string name="s_jianpanbuju">鍵盤佈局</string>
     <string name="s_predictive_touch">預測觸控區域</string>
-    <string name="s_predictive_touch_description">不改變鍵帽大小，根據輸入擴大可能的下一鍵觸控區域。支援內建全拼和英文，其他方案維持原區域（實驗性）</string>
+    <string name="s_predictive_touch_description">不改變鍵帽大小，根據輸入與本機確認上屏習慣調整下一鍵觸控區域。僅在開啟時學習，支援內建全拼和英文（實驗性）</string>
+    <string name="s_clear_personal_prediction">清除個人預測資料</string>
+    <string name="s_clear_personal_prediction_description">清除本機學習的編碼與下一鍵習慣；不會刪除Rime使用者詞庫或個人落點校準。</string>
+    <string name="s_personal_prediction_cleared">個人預測資料已清除</string>
+    <string name="s_personal_prediction_clear_failed">清除失敗，請重試</string>
     <string name="s_predictive_touch_debug">顯示預測觸控區域</string>
     <string name="s_qwerty_letter_size">26 鍵字母字級（%1$d%%）</string>
     <string name="s_shitijianpanjiance">實體鍵盤檢測</string>

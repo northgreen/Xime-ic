@@ -74,11 +74,15 @@ internal fun rememberImeKeyboardCallbacks(
                         // 英文直接上屏模式：编码已逐字落盘，选中候选词时需回删屏上编码再提交候选词。
                         // 第 0 项即当前已键入文本本身（上屏确认），无需替换。
                         if (index == 0 && text == pendingEnglish) {
+                            val learning = service.personalLanguageLearning
+                            learning.confirm(learning.context(), pendingEnglish, fullyConsumed = true,
+                                verified = learning.hasEnglishSuffix(pendingEnglish, requireBoundary = true))
                             service.candidateState.value = service.candidateState.value.copy(
                                 pendingEnglishText = "",
                                 associationCandidates = emptyList()
                             )
                         } else {
+                            service.personalLanguageLearning.invalidate()
                             // 内部编辑器（快捷发送/工具面板）与宿主 InputConnection 统一走
                             // service 层重定向，避免编码回删/替换作用到错误的屏上文本。
                             var replaced = service.replaceBeforeCursor(pendingEnglish, text)
@@ -111,6 +115,7 @@ internal fun rememberImeKeyboardCallbacks(
                 }
             },
             onClearAssociation = {
+                service.personalLanguageLearning.invalidate()
                 // 清空英文联想候选，并结束英文输入态：pendingEnglish 清空后，
                 // 后续刷新不再触发联想异步回填（否则"清了又冒出来"，见
                 // ImeSessionController/updateUIWithResult 的在途回填校验）。
@@ -241,6 +246,7 @@ internal fun rememberImeKeyboardCallbacks(
             },
             onRequestExpandedCandidates = { service.refreshExpandedCandidates() },
             onCursorMove = { direction ->
+                service.personalLanguageLearning.invalidate()
                 if (direction != 0) {
                     // 组合态移编码编辑光标 / 空闲态移编辑器光标，与光标键动作同一路径
                     service.moveCursor(direction)
@@ -393,6 +399,7 @@ internal fun rememberImeKeyboardCallbacks(
                 }
             },
             onCommitCandidateBeforeModeChange = {
+                service.personalLanguageLearning.invalidate()
                 val cs = service.candidateState.value
                 if (cs.pendingEnglishText.isNotEmpty()) {
                     // 英文直接上屏模式：编码字符已逐字落盘，切模式只需结束本轮输入（清状态），
@@ -417,6 +424,7 @@ internal fun rememberImeKeyboardCallbacks(
                 }
             },
             onShowQuickSendForm = {
+                service.personalLanguageLearning.invalidate()
                 service.closeToolPanel()
                 // 从 Overlay 页面（剪贴板面板）打开表单时必须退出 Overlay：
                 // Overlay 渲染为全屏 clickable Box（吞点击），若不退出，表单会被

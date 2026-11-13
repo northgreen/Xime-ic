@@ -94,6 +94,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }
     }
     internal fun reloadConfig() {
+        service.personalLanguageLearning.invalidate()
 
         service.mainHandler.post {
             service.requestHideSelf(0)
@@ -268,6 +269,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     }
 
     internal fun switchSchema(schemaId: String) {
+        service.personalLanguageLearning.invalidate()
         val request = schemaRequests.newSwitch()
         if (isHandwritingSchema(schemaId)) {
             // 检查手写模型文件是否已下载

@@ -180,7 +180,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         try {
             // 1 = 光标落到编码末尾；该参数挪不动组合区内的光标（真机实测 1..6 都落在末尾），
             // 编码内编辑光标只能在写入后 setSelection。
-            ic.setComposingText(displayText, 1)
+            service.personalLanguageLearning.noteEditorWrite(displayText.length, composing = true)
+            if (!ic.setComposingText(displayText, 1)) service.personalLanguageLearning.invalidate()
         } finally {
             ic.endBatchEdit()
         }

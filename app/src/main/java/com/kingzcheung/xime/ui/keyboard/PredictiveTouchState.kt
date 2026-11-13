@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ui.keyboard
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -14,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.correction.CorrectionPriors
 import com.kingzcheung.xime.keyboard.prediction.NextKeyModel
+import com.kingzcheung.xime.keyboard.prediction.PersonalLanguageStore
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.util.FileLogger
@@ -68,8 +70,17 @@ internal fun rememberPredictiveTouchState(
     val prefix = if (ascii) candidates.pendingEnglishText else candidates.inputText
     val editing = candidates.preeditCaretPos >= 0 &&
         candidates.preeditCaretPos < candidates.preeditText.length
-    val probabilities = remember(model, prefix, editing) {
+    val baseProbabilities = remember(model, prefix, editing) {
         if (editing) emptyMap() else model?.predict(prefix).orEmpty()
+    }
+    val languageRevision by PersonalLanguageStore.revision.collectAsState()
+    var probabilities by remember(baseProbabilities, languageRevision, state.currentSchemaId, ascii, prefix, editing) {
+        mutableStateOf(baseProbabilities)
+    }
+    LaunchedEffect(baseProbabilities, languageRevision, state.currentSchemaId, ascii, prefix, editing) {
+        if (!editing) probabilities = withContext(Dispatchers.Default) {
+            PersonalLanguageStore.blend(state.currentSchemaId, ascii, prefix, baseProbabilities)
+        }
     }
     val router = remember(active, ascii, state.currentSchemaId, state.inputSessionId, configVersion) {
         if (active) PredictiveTouchRouter() else null
@@ -81,6 +92,7 @@ internal fun rememberPredictiveTouchState(
             withContext(Dispatchers.IO) {
                 CorrectionPriors.init(context)
                 CorrectionPriors.loadPersonalState()
+                PersonalLanguageStore.load(context)
             }
             personalStateReady = true
         }

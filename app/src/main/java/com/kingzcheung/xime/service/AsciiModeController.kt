@@ -42,6 +42,7 @@ internal class AsciiModeController(private val service: XimeInputMethodService) 
      * 返回 false 仅表示引擎不可用（session 创建失败）。
      */
     internal suspend fun switchAscii(reason: Reason): Boolean {
+        service.personalLanguageLearning.invalidate()
         val candState = service.candidateState.value
         val pendingEnglish = candState.pendingEnglishText
         FileLogger.i(

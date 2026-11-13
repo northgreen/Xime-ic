@@ -25,6 +25,49 @@ import org.junit.Test
 class PredictiveKeyboardLayoutDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun personalConfirmedCodesChangeTheActualHitAndClearRestoresTheOriginalKey() = kotlinx.coroutines.runBlocking {
+        val context = compose.activity
+        val originalEnabled = SettingsPreferences.isPredictiveTouchEnabled(context)
+        val store = com.kingzcheung.xime.keyboard.prediction.PersonalLanguageStore
+        val file = java.io.File(context.filesDir, "prediction/personal_language.json")
+        store.load(context); store.awaitIdle()
+        val original = file.takeIf { it.exists() }?.readBytes()
+        try {
+            store.clear(context)
+            repeat(64) { store.observeConfirmed("pinyin_simp", true, "zhong") }
+            store.awaitIdle()
+            SettingsPreferences.setPredictiveTouchEnabled(context, true)
+            val output = mutableListOf<String>()
+            val state = mutableStateOf(KeyboardUiState(currentSchemaId = "pinyin_simp", inputSessionId = 1))
+            val model = KeyboardViewModel(context.application)
+            compose.setContent {
+                MaterialTheme {
+                    KeyboardLayout(onKeyPress = { output += it }, viewModel = model,
+                        callbacks = KeyboardCallbacks(onKeyPress = { key, _ -> output += key }, onCandidateSelect = {}),
+                        uiState = state.value, isAsciiMode = true,
+                        candidateState = CandidateState(pendingEnglishText = "zhon"),
+                        modifier = Modifier.size(360.dp, 260.dp).testTag("personalKeyboard"))
+                }
+            }
+            compose.mainClock.advanceTimeBy(1_000); Thread.sleep(500); compose.waitForIdle()
+            val f = compose.onNode(hasText("f", ignoreCase = true) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+            val g = compose.onNode(hasText("g", ignoreCase = true) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+            val root = compose.onNodeWithTag("personalKeyboard").fetchSemanticsNode().boundsInRoot
+            val point = Offset((f.right + g.left) / 2 - 1 - root.left, f.center.y - root.top)
+            compose.onNodeWithTag("personalKeyboard").performTouchInput { down(point); up() }
+            compose.runOnIdle { assertEquals(listOf("g"), output) }
+            store.clear(context)
+            compose.runOnIdle { state.value = state.value.copy(inputSessionId = 2) }
+            compose.mainClock.advanceTimeBy(1_000); Thread.sleep(500); compose.waitForIdle()
+            compose.onNodeWithTag("personalKeyboard").performTouchInput { down(point); up() }
+            compose.runOnIdle { assertEquals(listOf("g", "f"), output) }
+        } finally {
+            SettingsPreferences.setPredictiveTouchEnabled(context, originalEnabled)
+            store.clear(context)
+            if (original != null) file.writeBytes(original)
+        }
+    }
+
     @Test fun sameEdgeCoordinateChangesFromFToGOnlyWhenPredictionEnabled() {
         val context = compose.activity
         val prefs = SettingsPreferences.getPrefsPublic(context)

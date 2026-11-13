@@ -356,6 +356,18 @@ class PredictiveTouchRouterTest {
         assertEquals(1, events.count { it == "a:click" })
     }
 
+    @Test
+    fun `source qualification is bound to actual dispatch and never leaks past the tap`() {
+        val sources = mutableListOf<Boolean>()
+        router.register(a.key.copy(onClick = { sources += com.kingzcheung.xime.keyboard.prediction.TapLearningSource.trusted }))
+        router.register(b.key.copy(onClick = { sources += com.kingzcheung.xime.keyboard.prediction.TapLearningSource.trusted }))
+        router.down(1, Offset(50f, 50f)); router.up(1)
+        router.probabilities = mapOf('b' to 1f)
+        router.down(2, Offset(95f, 50f)); router.up(2)
+        assertEquals(listOf(true, false), sources)
+        assertFalse(com.kingzcheung.xime.keyboard.prediction.TapLearningSource.trusted)
+    }
+
     private class KeyProbe(
         id: Long,
         code: Char,

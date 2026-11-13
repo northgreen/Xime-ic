@@ -8,6 +8,8 @@ import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.correction.CorrectionPriors
 import com.kingzcheung.xime.correction.KeyTapLogger
 import com.kingzcheung.xime.keyboard.OverlayRoute
+import com.kingzcheung.xime.keyboard.prediction.TapLearningSource
+import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.resolveRimeCandidateIndex
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -19,6 +21,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.withLock
 
 /**
  * 按键输入路由。
@@ -90,6 +93,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     internal fun handleKeyPress(key: String, isShifted: Boolean) {
+        val trustedTap = TapLearningSource.trusted
+        val learningContext = service.personalLanguageLearning.context()
+        if (key != "space" && key != "shift" && !(key.length == 1 && key[0].lowercaseChar() in 'a'..'z')) {
+            service.personalLanguageLearning.invalidate()
+        }
         // 空键无任何按键语义，且下游 Rime 路由按 key[0] 取码（key.lowercase()[0]），
         // 空串会越界崩溃（2026-09-14 真机实证：滑动手势 commit 值为空时触发）。
         if (key.isEmpty()) return
@@ -416,7 +424,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     if (pendingEnglish.isNotEmpty()) {
                         // 直接上屏模式：词已逐字落盘，此处只提交空格并结束本轮英文输入。
                         withContext(Dispatchers.Main) {
-                            service.commitText(" ")
+                            val learning = service.personalLanguageLearning
+                            val beforeVerified = learning.isCurrent(learningContext) &&
+                                learning.hasEnglishSuffix(pendingEnglish, requireBoundary = true)
+                            val accepted = service.commitTextForPersonalLearning(" ")
+                            learning.confirm(learningContext, pendingEnglish, fullyConsumed = true,
+                                verified = beforeVerified && accepted &&
+                                    learning.hasEnglishSuffix(pendingEnglish + " ", requireBoundary = true))
                             service.candidateState.value = service.candidateState.value.copy(
                                 pendingEnglishText = "",
                                 associationCandidates = emptyList()
@@ -620,6 +634,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             if (!state.isAsciiMode && candState.isComposing && !isShifted &&
                                 editingCaret in 0..editingInput.length && editingInput.isNotEmpty()
                             ) {
+                                service.personalLanguageLearning.invalidate()
                                 val ch = key.lowercase()[0]
                                 val newInput = editingInput.substring(0, editingCaret) + ch +
                                     editingInput.substring(editingCaret)
@@ -631,7 +646,15 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 }
                                 return@launch
                             } else {
-                                val result = service.rimeEngine.processKeyAndGetResult(keyCode, mask)
+                                val (beforeRaw, result) = if (!state.isAsciiMode && service.personalLanguageLearning.isCurrent(learningContext)) RimeEngine.rimeLock.withLock {
+                                    val before = service.rimeEngine.getInput()
+                                    before to service.rimeEngine.processKeyAndGetResult(keyCode, mask)
+                                } else "" to service.rimeEngine.processKeyAndGetResult(keyCode, mask)
+                                if (!state.isAsciiMode && isLetter) {
+                                    service.personalLanguageLearning.onLetter(
+                                        learningContext, beforeRaw, result.inputText, key.lowercase()[0], trustedTap,
+                                        result.processed && result.committedText.isEmpty() && service.editingCaretPos < 0)
+                                }
                             if (result.processed) {
                                 if (isShiftedChinese && result.committedText != char) {
                                     service.rimeEngine.clearComposition()
@@ -646,7 +669,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                         // 直接上屏模式：只提交 Rime 返回的增量字符（如智能引号转换结果），
                                         // 整段 pending 对应的文本已逐字上屏，不可重复提交。
                                         withContext(Dispatchers.Main) {
-                                            service.commitText(committed)
+                                            val accepted = service.commitTextForPersonalLearning(committed)
+                                            service.personalLanguageLearning.onLetter(
+                                                learningContext, current, newPending, key[0], trustedTap,
+                                                accepted && committed.length == 1 && committed[0].equals(key[0], ignoreCase = true))
                                         }
                                         sendTransformedResult(result) { if (service.calculatorEngine.isActive()) updateCalculatorCandidates() }
                                     } else {
@@ -665,8 +691,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                                         val newPending = currentPending + charToCommit
                                                         // 英文直接上屏模式：字符不经 composing region，即输即落盘；
                                                         // pendingEnglishText 仅作编码记录（供联想与选中候选后回删替换校验）。
-                                                        withContext(Dispatchers.Main) {
-                                                            service.commitText(charToCommit)
+                                                         withContext(Dispatchers.Main) {
+                                                             val accepted = service.commitTextForPersonalLearning(charToCommit)
+                                                             service.personalLanguageLearning.onLetter(
+                                                                 learningContext, currentPending, newPending, key[0], trustedTap,
+                                                                 accepted && charToCommit.length == 1 && charToCommit[0].equals(key[0], ignoreCase = true))
                                                         }
                                                         service.candidateState.value = service.candidateState.value.copy(
                                                             pendingEnglishText = newPending,
@@ -837,6 +866,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 状态，两种来源均不写 user.yaml，收起键盘后回到默认中文。
      */
     private suspend fun dispatchAsciiSwitch(persist: Boolean) {
+        service.personalLanguageLearning.invalidate()
         val original = service.uiState.value.isAsciiMode
         val optimisticTarget = !original
         val schemaId = service.rimeEngine.getCurrentSchema()
@@ -871,6 +901,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 候选栏 UI 更新保持平滑，抬手后最多多删 1~2 个字符。
      */
     internal fun handleDeleteKey() {
+        service.personalLanguageLearning.invalidate()
         val shouldLaunch = synchronized(service.deleteCoalesceLock) {
             if (service.deleteJobActive) {
                 service.pendingDeleteCount++
@@ -922,6 +953,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     /** 单次退格处理（service.keyProcessingDispatcher 上执行）。 */
     internal suspend fun processDeleteKey() {
+        service.personalLanguageLearning.invalidate()
         // 快捷发送表单显示：退格按焦点路由到表单内 EditText（与单击退格同一路径），不进入 Rime
         if (service.uiState.value.showQuickSendForm) {
             withContext(Dispatchers.Main) { service.deleteInQuickSendForm() }
@@ -1074,6 +1106,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     suspend fun selectCandidateAsync(index: Int, expandedCandidate: RimeCandidate? = null) {
+        val learningContext = service.personalLanguageLearning.context()
         // 展开页点选（expandedCandidate 非空）：取词/注释以展开页显示的同一份
         // 全量列表为准（所见即所得）。index 是全量索引，不得用于索引引擎当前页的
         // candidates/candidateComments——部分选拼音（SELECTION 态）或候选超页时
@@ -1085,6 +1118,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             null
         }
         if (pendingAction != null && pendingAction.isPluginCandidate) {
+            service.personalLanguageLearning.invalidate()
             // 防御：中英/方案切换后引擎组合已清空但 candidateState 残留旧候选+actions，
             // 此时点选必须回落原生路径（引擎侧 selectCandidate 失败自动防呆，与旧行为一致），
             // 否则残留插件候选会绕过引擎校验直接上屏。
@@ -1102,6 +1136,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } else null
 
         val isT9 = isT9Schema(service.uiState.value.currentSchemaId)
+        if (isT9) service.personalLanguageLearning.invalidate()
         val candidatePinyin = if (isT9) {
             expandedCandidate?.comment?.takeIf { it.isNotEmpty() }
                 ?: if (index < service.candidateState.value.candidateComments.size) {
@@ -1128,9 +1163,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 导致后续 forceSendToRime 的 setInput 无法正常重建候选项（对齐 main 分支）。
         // 非 T9 才调用 selectCandidate，并用 resolveRimeCandidateIndex 修正候选 index，
         // 避免 UI 候选被过滤/重排后上屏错词。
+        var beforeSelection = ""
+        var afterSelection: String? = null
+        var committedText = ""
         val selectRimeOk = if (isT9) {
             true
         } else {
+            val select = {
+            val learningReady = service.personalLanguageLearning.isCurrent(learningContext) &&
+                RimeEngine.isInitialized() && !service.rimeEngine.isMaintaining()
+            if (learningReady) beforeSelection = service.rimeEngine.getInput()
             val rimeIndex = if (pendingAction != null && pendingAction.engineIndex >= 0) {
                 // 变换映射记录的引擎候选索引（比按显示文本回查更准）
                 pendingAction.engineIndex
@@ -1139,9 +1181,20 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } else {
                 index
             }
-            service.rimeEngine.selectCandidate(rimeIndex)
+            val selected = service.rimeEngine.selectCandidate(rimeIndex)
+            if (selected) {
+                committedText = service.rimeEngine.commit()
+                if (learningReady && RimeEngine.isInitialized() && !service.rimeEngine.isMaintaining()) {
+                    afterSelection = service.rimeEngine.getInput()
+                }
+            }
+            selected
+            }
+            if (service.personalLanguageLearning.isCurrent(learningContext)) RimeEngine.rimeLock.withLock { select() }
+            else select()
         }
         if (!selectRimeOk) {
+            service.personalLanguageLearning.invalidate()
             // 引擎拒绝该索引（通常是界面候选与引擎当前页不一致）：刷新候选让两者重新对齐，
             // 而不是静默无反应（用户会表现为"点候选没反应"）
             FileLogger.w(
@@ -1153,7 +1206,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
 
         // T9：跳过 service.rimeEngine.commit()，用用户点选的 selectedCandidate 作为权威上屏文本。
-        val committedText = if (isT9) "" else service.rimeEngine.commit()
+        val learningFullyConsumed = !isT9 && afterSelection == "" && beforeSelection.isNotEmpty()
+        if (!learningFullyConsumed) service.personalLanguageLearning.invalidate()
         // T9 模式下 fullyConsumed 是判断 full/partial commit 的唯一权威：
         // 当控制器明确 partial commit 时，即使 RIME commit() 返回非空文本
         // （RIME 内部做了 partial commit），也不应走 full commit 路径。
@@ -1205,7 +1259,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 }
             }
             withContext(Dispatchers.Main) {
-                service.commitText(fullCommitText)
+                if (learningFullyConsumed) {
+                    val verified = service.commitTextForPersonalLearning(fullCommitText)
+                    service.personalLanguageLearning.confirm(learningContext, beforeSelection,
+                        fullyConsumed = true, verified = verified)
+                } else {
+                    service.commitText(fullCommitText)
+                }
                 service.t9PartialSegments.clear()
                 // 编码已随候选整串上屏：退出编码编辑态（光标复位到末尾语义）
                 service.editingCaretPos = -1

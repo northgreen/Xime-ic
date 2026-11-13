@@ -29,6 +29,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.keyboard.prediction.PersonalLanguageStore
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,6 +110,9 @@ fun LayoutDisplaySettingsContent(
                     var predictiveTouchEnabled by remember(context) {
                         mutableStateOf(SettingsPreferences.isPredictiveTouchEnabled(context))
                     }
+                    val languageScope = rememberCoroutineScope()
+                    var confirmClearLanguage by remember { mutableStateOf(false) }
+                    var clearingLanguage by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -130,6 +138,41 @@ fun LayoutDisplaySettingsContent(
                         )
                     }
 
+                    TextButton(
+                        enabled = !clearingLanguage,
+                        onClick = { confirmClearLanguage = true },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) { Text(tr(R.string.s_clear_personal_prediction)) }
+                    if (confirmClearLanguage) {
+                        AlertDialog(
+                            onDismissRequest = { confirmClearLanguage = false },
+                            title = { Text(tr(R.string.s_clear_personal_prediction)) },
+                            text = { Text(tr(R.string.s_clear_personal_prediction_description)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmClearLanguage = false
+                                    clearingLanguage = true
+                                    languageScope.launch {
+                                        try {
+                                            PersonalLanguageStore.clear(context)
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                                android.widget.Toast.makeText(context, tr(R.string.s_personal_prediction_cleared), android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                                android.widget.Toast.makeText(context, tr(R.string.s_personal_prediction_clear_failed), android.widget.Toast.LENGTH_LONG).show()
+                                            }
+                                        } finally { clearingLanguage = false }
+                                    }
+                                }) { Text(tr(R.string.s_clear_personal_prediction)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmClearLanguage = false }) { Text(tr(R.string.s_quxiao)) }
+                            },
+                        )
+                    }
                     if (BuildConfig.DEBUG) {
                         var predictiveTouchDebugEnabled by remember(context) {
                             mutableStateOf(SettingsPreferences.isPredictiveTouchDebugEnabled(context))
