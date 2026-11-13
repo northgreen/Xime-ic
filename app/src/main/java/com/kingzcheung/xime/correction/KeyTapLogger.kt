@@ -66,6 +66,7 @@ object KeyTapLogger {
         localY: Float,
         buttonBounds: Rect,
         density: Float,
+        learnPersonal: Boolean = true,
     ) {
         val kb = keyboardBounds
         if (enabled) {
@@ -82,6 +83,7 @@ object KeyTapLogger {
                 put("kw", kb.width)
                 put("kh", kb.height)
                 put("d", density)
+                put("learn", learnPersonal)
             }
         }
         // 邻键纠错（librime 插件版）：把按键几何作为先验送入插件（off 用同口径）
@@ -97,6 +99,7 @@ object KeyTapLogger {
                     offXValue = offX,
                     offYValue = offY,
                     schema = runCatching { schemaProvider?.invoke() ?: "" }.getOrDefault(""),
+                    learnPersonal = learnPersonal,
                 )
             }
         }

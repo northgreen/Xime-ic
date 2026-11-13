@@ -5,23 +5,16 @@ import com.kingzcheung.xime.R
 import com.kingzcheung.xime.i18n.tr
 
 import android.content.Context
+import com.kingzcheung.xime.keyboard.prediction.TouchCalibration
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.util.FileLogger
 import java.io.File
 import java.util.ArrayDeque
+import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.floatOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 
 /**
  * 邻键误触纠错的**先验推送器**（Kotlin 侧薄适配层）。
@@ -55,8 +48,6 @@ object CorrectionPriors {
     private const val MIN_N_GLOBAL = 300      // 全局也不足 → 不校准（冷启动直通）
     private const val OFF_GATE = 0.55f        // 越界疑似误触，不进窗口（中位数本身也稳健，双保险）
     private const val MIN_N_SCALE = 400       // 估信道宽度（σ）所需的最小击键数
-    private const val SCALE_MIN = 0.15f       // σ 合理区间（键宽/键高单位）；越界视为不可信
-    private const val SCALE_MAX = 0.40f
     private const val PERSIST_MIN_MS = 60_000L
 
     private var appContext: Context? = null
@@ -80,6 +71,12 @@ object CorrectionPriors {
     private var scaleX = Float.NaN
     private var scaleY = Float.NaN
     private var stateActive = false
+    // 只保存独立估计的键；全局回退不能固化成每键历史。
+    private var personalKeyOffsets: Map<Char, Pair<Float, Float>> = emptyMap()
+    private var personalStateLoaded = false
+    private val persistenceQueue = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "personal-touch-persistence").apply { isDaemon = true }
+    }
 
     /** native 侧是否曾被成功启用。关闭态下所有 JNI 调用必须短路：
      *  CorrectionNative 的 loaded 是 lazy 的，任何访问都会触发 rime_jni 的
@@ -132,6 +129,7 @@ object CorrectionPriors {
             FileLogger.e(TAG, "no context")
             return false
         }
+        loadPersonalState()
         val modelPath = CorrectionNative.ensureChannelModel(ctx)
         // 插件内部日志写进应用日志目录（文件名前缀 kime_ 便于 FileLogger 轮转管理）
         CorrectionNative.setLogFile(FileLogger.correctionSinkPath())
@@ -139,7 +137,6 @@ object CorrectionPriors {
             FileLogger.e(TAG, "channel model unavailable")
             return false
         }
-        loadState()
         // 语言分与出词均来自各方案自己的 rime 词典（wubi86 词典已补 weight 列），
         // 无独立码表资产。
         val freqPath = CorrectionNative.ensureFreqTable(ctx)
@@ -155,54 +152,57 @@ object CorrectionPriors {
     }
 
     /** 启动时读取上次运行估计的个人偏移（filesDir；APK/assets 不携带任何人的数据）。 */
-    private fun loadState() {
+    @Synchronized
+    fun loadPersonalState() {
+        if (personalStateLoaded) return
         val ctx = appContext ?: return
-        try {
-            val f = File(ctx.filesDir, STATE_FILE)
-            if (!f.exists()) {
-                FileLogger.i(TAG, "offset state absent (cold start, uncalibrated until warmed up)")
-                return
-            }
-            val obj = Json.parseToJsonElement(f.readText()).jsonObject
-            val g = obj["global"]?.jsonArray
-            val gx = g?.get(0)?.jsonPrimitive?.floatOrNull ?: Float.NaN
-            val gy = g?.get(1)?.jsonPrimitive?.floatOrNull ?: Float.NaN
-            var n = 0
-            (obj["keys"] as? JsonObject)?.forEach { (k, v) ->
-                val idx = (k.firstOrNull() ?: ' ') - 'a'
-                if (idx in 0..25 && v is JsonArray && v.size >= 2) {
-                    actX[idx] = v[0].jsonPrimitive.floatOrNull ?: Float.NaN
-                    actY[idx] = v[1].jsonPrimitive.floatOrNull ?: Float.NaN
-                    n++
-                }
-            }
-            // 单键缺估计的键回退全局
-            for (i in 0..25) {
-                if (actX[i].isNaN() && !gx.isNaN()) {
-                    actX[i] = gx
-                    actY[i] = gy
-                }
-            }
-            (obj["sigma"] as? JsonArray)?.let { a ->
-                if (a.size >= 2) {
-                    val sx = a[0].jsonPrimitive.floatOrNull ?: Float.NaN
-                    val sy = a[1].jsonPrimitive.floatOrNull ?: Float.NaN
-                    if (sx.isFinite() && sy.isFinite()) {
-                        scaleX = sx
-                        scaleY = sy
-                    }
-                }
-            }
-            stateActive = n > 0 || !gx.isNaN()
-            FileLogger.i(TAG, "offset state loaded: $n keys, global=($gx,$gy)")
-        } catch (e: Throwable) {
-            FileLogger.i(TAG, "offset state unavailable: ${e.message}")
+        val text = try {
+            val base = File(ctx.filesDir, STATE_FILE)
+            if (base.exists() || File(base.path + ".bak").exists()) {
+                android.util.AtomicFile(base).openRead().bufferedReader().use { it.readText() }
+            } else null
+        } catch (e: Exception) {
+            FileLogger.i(TAG, "offset state read failed: ${e.javaClass.simpleName}")
+            null
         }
+        val state = parsePersonalOffsetState(text) { reason -> FileLogger.i(TAG, "offset state: $reason") }
+        applyPersonalState(state)
+        personalStateLoaded = true
+    }
+
+    private fun applyPersonalState(state: PersonalOffsetState) {
+        personalKeyOffsets = state.keys
+        globalX = state.global?.first ?: Float.NaN
+        globalY = state.global?.second ?: Float.NaN
+        for (i in 0..25) {
+            val offset = state.keys['a' + i] ?: state.global
+            actX[i] = offset?.first ?: Float.NaN
+            actY[i] = offset?.second ?: Float.NaN
+        }
+        scaleX = state.sigmaX ?: Float.NaN
+        scaleY = state.sigmaY ?: Float.NaN
+        stateActive = state.keys.isNotEmpty() || state.global != null
+    }
+
+    @Synchronized
+    fun personalTouchPriors(): Map<Char, TouchCalibration> {
+        val snapshot = mutableMapOf<Char, TouchCalibration>()
+        for (i in 0..25) {
+            val hasOffset = actX[i].isFinite() && actY[i].isFinite()
+            if (!hasOffset && !scaleX.isFinite() && !scaleY.isFinite()) continue
+            snapshot['a' + i] = TouchCalibration(
+                offsetX = if (hasOffset) actX[i] else 0f,
+                offsetY = if (hasOffset) actY[i] else 0f,
+                sigmaX = scaleX.takeIf { it.isFinite() } ?: 0.25f,
+                sigmaY = scaleY.takeIf { it.isFinite() } ?: 0.25f,
+            )
+        }
+        return Collections.unmodifiableMap(snapshot)
     }
 
     /** 击键观察：入滑动窗口 + 达到阈值就重估（重估为 26×256 排序，亚毫秒级）。 */
     private fun observe(idx: Int, ox: Float, oy: Float) {
-        if (abs(ox) > OFF_GATE || abs(oy) > OFF_GATE) return
+        if (!ox.isFinite() || !oy.isFinite() || abs(ox) > OFF_GATE || abs(oy) > OFF_GATE) return
         val rx = ringX[idx]
         val ry = ringY[idx]
         rx.addLast(ox)
@@ -219,99 +219,45 @@ object CorrectionPriors {
     }
 
     private fun reestimate() {
-        // 全局中位数（所有键合并）作为单键样本不足时的兜底
-        val g = pooledMedians()
-        globalX = g.first
-        globalY = g.second
-        var changed = 0
-        for (i in 0..25) {
-            if (ringX[i].size >= MIN_N_PER_KEY) {
-                actX[i] = medianOf(FloatArray(ringX[i].size) { ringX[i].elementAt(it) })
-                actY[i] = medianOf(FloatArray(ringY[i].size) { ringY[i].elementAt(it) })
-                changed++
-            } else if (!globalX.isNaN()) {
-                actX[i] = globalX
-                actY[i] = globalY
-            }
-        }
-        stateActive = changed > 0 || !globalX.isNaN()
-        estimateScale()
+        applyPersonalState(updatePersonalOffsetState(
+            personalStateSnapshot(), ringX, ringY, MIN_N_PER_KEY, MIN_N_GLOBAL, MIN_N_SCALE,
+        ))
         pushChannelParams()
         appContext?.let { persist(it) }
     }
+
+    private fun personalStateSnapshot(): PersonalOffsetState = PersonalOffsetState(
+        global = if (globalX.isFinite() && globalY.isFinite()) globalX to globalY else null,
+        keys = personalKeyOffsets,
+        sigmaX = scaleX.takeIf { it.isFinite() },
+        sigmaY = scaleY.takeIf { it.isFinite() },
+    )
 
     private fun persist(ctx: Context) {
         val now = System.currentTimeMillis()
         if (now - lastPersistAt < PERSIST_MIN_MS) return
         lastPersistAt = now
-        try {
-            val f = File(ctx.filesDir, STATE_FILE)
-            f.parentFile?.mkdirs()
-            val keys = buildJsonObject {
-                for (i in 0..25) {
-                    if (!actX[i].isNaN() && ringX[i].size >= MIN_N_PER_KEY) {
-                        put(('a' + i).toString(), buildJsonArray {
-                            add(JsonPrimitive(round2(actX[i])))
-                            add(JsonPrimitive(round2(actY[i])))
-                        })
-                    }
-                }
+        val destination = File(ctx.filesDir, STATE_FILE)
+        val json = encodePersonalOffsetState(
+            personalStateSnapshot(), ringTotal, tr(R.string.s_off_x_lx_bw_2_bw_off_y_ly_bh_2_9edec),
+        )
+        persistenceQueue.execute {
+            val file = android.util.AtomicFile(destination)
+            var stream: java.io.FileOutputStream? = null
+            try {
+                destination.parentFile?.mkdirs()
+                stream = file.startWrite()
+                stream.write(json.toByteArray(Charsets.UTF_8))
+                file.finishWrite(stream)
+            } catch (e: Exception) {
+                file.failWrite(stream)
+                FileLogger.i(TAG, "persist offset state failed: ${e.javaClass.simpleName}")
             }
-            f.writeText(buildJsonObject {
-                put("unit", tr(R.string.s_off_x_lx_bw_2_bw_off_y_ly_bh_2_9edec))
-                put("n_taps", ringTotal)
-                if (!globalX.isNaN()) {
-                    put("global", buildJsonArray {
-                        add(JsonPrimitive(round2(globalX)))
-                        add(JsonPrimitive(round2(globalY)))
-                    })
-                }
-                put("keys", keys)
-                if (scaleX.isFinite() && scaleY.isFinite()) {
-                    put("sigma", buildJsonArray {
-                        add(JsonPrimitive(round2(scaleX)))
-                        add(JsonPrimitive(round2(scaleY)))
-                    })
-                }
-            }.toString())
-        } catch (e: Throwable) {
-            FileLogger.i(TAG, "persist offset state failed: ${e.message}")
         }
     }
 
-    /**
-     * 用 MAD（中位数绝对偏差）稳健估计落点散布 —— 即结构化信道核的 σ。
-     * 为什么用 MAD 而不是标准差：滑窗里约 6% 是真实误触（大偏移），标准差会被拉高，
-     * 而信道核要的是"用户按对时手指抖多大"。MAD 对这类离群点不敏感（崩溃点 50%）。
-     */
-    private fun estimateScale() {
-        if (ringTotal < MIN_N_SCALE) return
-        val allX = FloatArray(ringTotal)
-        val allY = FloatArray(ringTotal)
-        var kx = 0
-        for (i in 0..25) {
-            val rx = ringX[i]
-            val ry = ringY[i]
-            for (j in 0 until rx.size) {
-                if (kx >= allX.size) break
-                allX[kx] = rx.elementAt(j)
-                allY[kx] = ry.elementAt(j)
-                kx++
-            }
-        }
-        if (kx < MIN_N_SCALE) return
-        val sx = robustScale(allX.copyOf(kx))
-        val sy = robustScale(allY.copyOf(kx))
-        scaleX = if (sx in SCALE_MIN..SCALE_MAX) sx else Float.NaN
-        scaleY = if (sy in SCALE_MIN..SCALE_MAX) sy else Float.NaN
-        FileLogger.i(TAG, "channel scale: sx=$scaleX sy=$scaleY (n=$kx)")
-    }
-
-    private fun robustScale(values: FloatArray): Float {
-        if (values.size < MIN_N_SCALE) return Float.NaN
-        val med = medianOf(values.copyOf())
-        for (i in values.indices) values[i] = abs(values[i] - med)
-        return 1.4826f * medianOf(values)
+    internal fun awaitPersistence() {
+        persistenceQueue.submit {}.get(10, TimeUnit.SECONDS)
     }
 
     private fun pushChannelParams() {
@@ -319,27 +265,6 @@ object CorrectionPriors {
         if (scaleX.isNaN() || scaleY.isNaN()) return
         CorrectionNative.setChannelParams(scaleX, scaleY)
     }
-
-    /** 全部键滑窗样本合并后的中位数 (x, y)；样本不足返回 NaN。 */
-    private fun pooledMedians(): Pair<Float, Float> {
-        if (ringTotal < MIN_N_GLOBAL) return Float.NaN to Float.NaN
-        val allX = FloatArray(ringTotal)
-        val allY = FloatArray(ringTotal)
-        var kx = 0
-        for (i in 0..25) for (v in ringX[i]) allX[kx++] = v
-        var ky = 0
-        for (i in 0..25) for (v in ringY[i]) allY[ky++] = v
-        return medianOf(allX) to medianOf(allY)
-    }
-
-    private fun medianOf(values: FloatArray): Float {
-        if (values.isEmpty()) return Float.NaN
-        values.sort()
-        val m = values.size / 2
-        return if (values.size % 2 == 1) values[m] else (values[m - 1] + values[m]) / 2f
-    }
-
-    private fun round2(v: Float): Double = Math.round(v * 10000.0) / 10000.0
 
     /**
      * 启动自检：确认生效的 schema 里确实挂上了 correction_translator。
@@ -371,14 +296,17 @@ object CorrectionPriors {
      * 与 C++ 侧 min_off 门的口径一致。
      */
     @Synchronized
-    fun onTapLetter(pressedIdx: Int, offXValue: Float?, offYValue: Float?, schema: String) {
+    fun onTapLetter(
+        pressedIdx: Int, offXValue: Float?, offYValue: Float?, schema: String,
+        learnPersonal: Boolean = true,
+    ) {
         if (!enabled) return
         if (!isCorrectionSchema(schema)) return
         if (pressedIdx !in 0..25) return
         var ox = offXValue ?: Float.NaN
         var oy = offYValue ?: Float.NaN
         if (!ox.isNaN() && !oy.isNaN()) {
-            observe(pressedIdx, ox, oy)
+            if (learnPersonal) observe(pressedIdx, ox, oy)
             if (!actX[pressedIdx].isNaN()) {
                 ox -= actX[pressedIdx]
                 oy -= actY[pressedIdx]
