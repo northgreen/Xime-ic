@@ -13,6 +13,16 @@ import org.junit.Test
  * 字母/数字等"可上屏键"的 tap / 上滑动作分发（[dispatchKeyActionOrPress]、[swipeUpHandlerFor]）。
  */
 class KeyboardGestureActionDispatchTest {
+    @Test
+    fun longPressRecordedValueMatchesDispatchAndCommandsHaveNoLetterIdentity() {
+        val map = mapOf(
+            "显示" to KeyAction(action = GestureAction.COMMIT, value = "g"),
+            "复制" to KeyAction(action = GestureAction.COPY, value = "c"),
+        )
+        assertEquals("g", longPressCommittedValue("显示", map))
+        assertEquals(null, longPressCommittedValue("复制", map))
+        assertEquals("x", longPressCommittedValue("x", map))
+    }
 
     /** 记录三类回调的调用情况。 */
     private class Recorder {

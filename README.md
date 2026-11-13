@@ -69,6 +69,7 @@ An Android input method built on the [Rime](https://rime.im/) engine, designed f
 - **AI Enhancement** - Transformer-based predictive text for faster input
 - **Clean UI** - Material Design 3, light/dark themes with multiple color schemes
 - **Keyboard Adjustment** - Adjustable keyboard height and position
+- **Predictive Touch Targets (experimental)** - Enable in Settings → Layout & Display → Keyboard Layout (off by default). Built-in full Pinyin (`pinyin_simp`) and English combine local prefix heuristics with existing personal touch offsets and scatter. Only adjacent letter-key edges change, strictly below 25% of the smaller key width/height; keycaps and centers stay unchanged. Learning follows the adjacent-key correction switch; prediction alone reads saved calibration, and reassigned taps never train it. Password fields and unsupported schemas retain their targets. Debug builds visualize hit regions; no online inference or measured word frequencies are used
 - **Toolbar Customization** - Customizable toolbar button layout and functions
 - **Haptic Feedback** - Adjustable sound and vibration intensity
 - **Swipe Gestures** - Cursor movement, deletion, symbol input via swipe gestures

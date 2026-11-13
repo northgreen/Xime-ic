@@ -59,6 +59,8 @@ object SettingsPreferences {
     
     const val KEY_LANDSCAPE_SPLIT_KEYBOARD_ENABLED = "landscape_split_keyboard_enabled"
     const val KEY_HARDWARE_KEYBOARD_DETECTION_ENABLED = "hardware_keyboard_detection_enabled"
+    const val KEY_PREDICTIVE_TOUCH_ENABLED = "predictive_touch_enabled"
+    const val KEY_PREDICTIVE_TOUCH_DEBUG = "predictive_touch_debug"
 
     private const val KEY_RIME_INSTALLATION_ID = "rime_installation_id"
 
@@ -97,6 +99,20 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_HARDWARE_KEYBOARD_DETECTION_ENABLED, enabled).apply()
     }
     
+    fun isPredictiveTouchEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_PREDICTIVE_TOUCH_ENABLED, false)
+
+    fun setPredictiveTouchEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_PREDICTIVE_TOUCH_ENABLED, enabled).apply()
+    }
+
+    fun isPredictiveTouchDebugEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_PREDICTIVE_TOUCH_DEBUG, false)
+
+    fun setPredictiveTouchDebugEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_PREDICTIVE_TOUCH_DEBUG, enabled).apply()
+    }
+
     private const val KEY_LAYOUT_PREFIX = "layout_pref_"
     
     private const val KEY_KEYBOARD_HEIGHT_DP = "keyboard_height_dp"

@@ -145,6 +145,7 @@ fun KeyboardLayout(
     uiState: KeyboardUiState,
     isAsciiMode: Boolean,
     modifier: Modifier = Modifier,
+    candidateState: com.kingzcheung.xime.service.CandidateState = com.kingzcheung.xime.service.CandidateState(),
 ) {
     val isShifted by viewModel.isShifted.collectAsStateWithLifecycle()
     val shiftMode by viewModel.shiftMode.collectAsStateWithLifecycle()
@@ -208,9 +209,12 @@ fun KeyboardLayout(
 
     val swipeBubble = rememberSwipeBubbleController()
     var keyboardBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }
+    var keyboardCoordinates by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
 
     // 监听手势配置版本号，部署后强制刷新键帽显示
     val cfgVer by KeysConfigHelper.configVersion.collectAsState()
+    val predictive = rememberPredictiveTouchState(uiState, isAsciiMode, candidateState, cfgVer, callbacks.onCursorMove)
+    val predictivePointers = LocalPredictivePointers.current
 
     fun processSwipeState(state: SwipeState, bounds: Rect) {
         val newState = if (state.isSwipeDown && state.swipeText != null) {
@@ -251,6 +255,7 @@ fun KeyboardLayout(
     val qwertyCornerRadius = keyCornerRadiusFor(kbKey, "qwerty", tabletParams)
 
     CompositionLocalProvider(
+        LocalPredictiveTouchRouter provides predictive.router,
         LocalKeyCornerRadius provides qwertyCornerRadius,
         LocalQwertyLetterScale provides (SettingsPreferences.qwertyLetterSizePercent(letterSizeLevel) / 100f),
         // 键面提示档与主键盘同一规则（退格的「清空」等提示的放大倍率与画法）
@@ -270,13 +275,22 @@ fun KeyboardLayout(
     ) {
     Box(
         modifier = modifier
+            .predictiveTouchInput(predictive.router, { point ->
+                keyboardCoordinates?.takeIf { it.isAttached }?.localToRoot(point) ?: point
+            }, predictivePointers)
             .onGloballyPositioned { coordinates ->
+                keyboardCoordinates = coordinates
                 keyboardBounds = coordinates.boundsInRoot()
                 // 按键坐标日志需要键盘矩形做跨设备归一化
                 KeyTapLogger.keyboardBounds = keyboardBounds
             }
             .drawWithContent {
                 drawContent()
+                if (predictive.debug) predictive.router?.let { router ->
+                    drawPredictiveTouchRegions(router) { point ->
+                        keyboardCoordinates?.takeIf { it.isAttached }?.localToRoot(point) ?: point
+                    }
+                }
                 bubbleData?.let { drawSwipeBubble(it) }
             }
             .padding(bottom = if (uiState.isFloatingMode || isLandscape) {0.dp} else {0.dp})
@@ -518,8 +532,15 @@ internal fun dispatchLongPressSelection(
     if (gesture != null && action != null && action != GestureAction.COMMIT) {
         onGestureAction?.invoke(action, gesture.value.ifEmpty { selected })
     } else {
-        (onCommitText ?: onKeyPress)(gesture?.value?.takeIf { it.isNotEmpty() } ?: selected)
+        longPressCommittedValue(selected, actionMap)?.let(onCommitText ?: onKeyPress)
     }
+}
+
+/** 与长按分发共用真实输出解析，展示label不可用作个人学习或native字母身份。 */
+internal fun longPressCommittedValue(selected: String, actionMap: Map<String, KeyAction>?): String? {
+    val gesture = actionMap?.get(selected)
+    if (gesture?.action != null && gesture.action != GestureAction.COMMIT) return null
+    return gesture?.value?.takeIf { it.isNotEmpty() } ?: selected
 }
 
 /**
@@ -1801,6 +1822,11 @@ fun KeyboardRowWithConfig(
             // tap 动作接线：非 COMMIT/SEND_RIME 的动作（复制/粘贴/面板切换等）走手势分发，
             // 其余沿用原有上屏路径（shift 大写与输入法组合语义不变）
             val tapAction = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.tap
+            val predictiveCode = rawCommitValue.singleOrNull()?.lowercaseChar()?.takeIf {
+                it in 'a'..'z' && (tapAction?.action == null ||
+                    tapAction.action == GestureAction.SEND_RIME ||
+                    (tapAction.action == GestureAction.COMMIT && !tapAction.explicitAction))
+            }
             val onClick: () -> Unit = remember(key, commitValue, tapAction, onKeyPress, onCommitText, onGestureAction) {
                 { dispatchKeyActionOrPress(tapAction, commitValue, onKeyPress, onCommitText, onGestureAction) }
             }
@@ -1867,6 +1893,8 @@ fun KeyboardRowWithConfig(
             CompositionLocalProvider(LocalKeyCornerRadius provides keyRadius) {
                 if (compactButton) {
                     SwipeableKeyButtonLandscape(
+                        predictiveCode = predictiveCode,
+                        predictiveLongPressValue = { longPressCommittedValue(it, longPressGestureMap) },
                         text = displayText,
                         // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）
                         pressText = displayText.takeIf { tapAction?.bubble ?: true },
@@ -1896,6 +1924,8 @@ fun KeyboardRowWithConfig(
                     )
                 } else {
                 SwipeableKeyButton(
+                    predictiveCode = predictiveCode,
+                    predictiveLongPressValue = { longPressCommittedValue(it, longPressGestureMap) },
                     layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                     text = displayText,
                     // tap.bubble: false → 不弹按压气泡（默认 true，行为与改动前一致）

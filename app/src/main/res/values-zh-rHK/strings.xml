@@ -532,6 +532,9 @@
     <string name="s_jietu">截圖</string>
     <string name="s_bujuyuxianshi">佈局與顯示</string>
     <string name="s_jianpanbuju">鍵盤佈局</string>
+    <string name="s_predictive_touch">預測觸控區域</string>
+    <string name="s_predictive_touch_description">不改變鍵帽大小，根據輸入擴大可能的下一鍵觸控區域。支援內建全拼和英文，其他方案維持原區域（實驗性）</string>
+    <string name="s_predictive_touch_debug">顯示預測觸控區域</string>
     <string name="s_qwerty_letter_size">26 鍵字母字級（%1$d%%）</string>
     <string name="s_shitijianpanjiance">實體鍵盤檢測</string>
     <string name="s_guanbihoubujianceshitijianpan_6aaf1">關閉後不檢測實體鍵盤，始終使用螢幕鍵盤</string>

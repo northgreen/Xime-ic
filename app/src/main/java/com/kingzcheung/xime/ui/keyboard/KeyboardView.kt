@@ -839,6 +839,7 @@ fun KeyboardView(
                         val currentOnCursorMove = rememberUpdatedState(callbacks.onCursorMove)
                         val suppressCursorMove = remember { mutableStateOf(false) }
                         val cursorGestureActive = remember { mutableStateOf(false) }
+                        val predictivePointers = remember { mutableSetOf<androidx.compose.ui.input.pointer.PointerId>() }
                         val cursorMod = if (callbacks.onCursorMove != null) {
                             Modifier.pointerInput(Unit) {
                                 val stepThresholdPx = 25.dp.toPx()
@@ -847,6 +848,7 @@ fun KeyboardView(
                                     suppressCursorMove.value = false
                                     cursorGestureActive.value = false
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (down.id in predictivePointers) return@awaitEachGesture
                                     var isCursorGesture = false
                                     var lastSteps = 0
                                     var activationAnchorX = down.position.x
@@ -861,7 +863,7 @@ fun KeyboardView(
 
                                             if (!change.pressed) {
                                                 if (isCursorGesture) {
-                                                    event.changes.forEach { it.consume() }
+                                                    change.consume()
                                                 }
                                                 break
                                             }
@@ -875,7 +877,7 @@ fun KeyboardView(
                                                 }
 
                                                 if (isCursorGesture) {
-                                                    event.changes.forEach { it.consume() }
+                                                    change.consume()
                                                     val dxFromAnchor = change.position.x - activationAnchorX
                                                     val steps = (dxFromAnchor / stepThresholdPx).toInt()
                                                     if (steps != lastSteps) {
@@ -1035,6 +1037,7 @@ fun KeyboardView(
                             is KeyboardLayoutState.Symbol -> symbolOnKeyPress
                         }
                         CompositionLocalProvider(
+                            LocalPredictivePointers provides predictivePointers,
                             LocalSuppressCursorMove provides suppressCursorMove,
                             LocalCursorGestureActive provides cursorGestureActive,
                         ) {

@@ -148,6 +148,7 @@ fun KeyboardLayoutScreen(
                         callbacks = callbacks,
                         uiState = uiState,
                         isAsciiMode = false,
+                        candidateState = candidateState.value,
                         modifier = modifier,
                     )
                 }
@@ -179,6 +180,7 @@ fun KeyboardLayoutScreen(
                         callbacks = callbacks,
                         uiState = uiState,
                         isAsciiMode = true,
+                        candidateState = candidateState.value,
                         modifier = modifier,
                     )
                 }

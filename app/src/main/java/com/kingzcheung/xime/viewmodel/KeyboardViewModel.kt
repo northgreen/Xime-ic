@@ -52,6 +52,7 @@ data class SchemaSwitchUiState(
 
 data class KeyboardUiState(
     val isAsciiMode: Boolean = false,
+    val isPasswordEditor: Boolean = false,
     val schemaName: String = "",
     val currentSchemaId: String = "",
     val schemas: List<SchemaInfo> = emptyList(),

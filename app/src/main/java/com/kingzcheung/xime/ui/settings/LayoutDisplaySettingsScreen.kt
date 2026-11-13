@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.ui.settings
 
 import com.kingzcheung.xime.R
+import com.kingzcheung.xime.BuildConfig
 
 import com.kingzcheung.xime.i18n.tr
 
@@ -99,6 +100,58 @@ fun LayoutDisplaySettingsContent(
                                 SettingsPreferences.setHardwareKeyboardDetectionEnabled(context, enabled)
                             }
                         )
+                    }
+
+                    var predictiveTouchEnabled by remember(context) {
+                        mutableStateOf(SettingsPreferences.isPredictiveTouchEnabled(context))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(R.string.s_predictive_touch),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = tr(R.string.s_predictive_touch_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = predictiveTouchEnabled,
+                            onCheckedChange = { enabled ->
+                                predictiveTouchEnabled = enabled
+                                SettingsPreferences.setPredictiveTouchEnabled(context, enabled)
+                            }
+                        )
+                    }
+
+                    if (BuildConfig.DEBUG) {
+                        var predictiveTouchDebugEnabled by remember(context) {
+                            mutableStateOf(SettingsPreferences.isPredictiveTouchDebugEnabled(context))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr(R.string.s_predictive_touch_debug),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = predictiveTouchDebugEnabled,
+                                onCheckedChange = { enabled ->
+                                    predictiveTouchDebugEnabled = enabled
+                                    SettingsPreferences.setPredictiveTouchDebugEnabled(context, enabled)
+                                }
+                            )
+                        }
                     }
 
                     var landscapeSplitKeyboardEnabled by remember {

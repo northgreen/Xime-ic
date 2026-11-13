@@ -1839,6 +1839,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             ) {
                                 KeyboardUiState(
                                     isAsciiMode = state.isAsciiMode,
+                                    isPasswordEditor = EditorInfoClassifier.isPasswordEditor(currentInputEditorInfo),
                                     schemaName = state.schemaName,
                                     currentSchemaId = state.currentSchemaId,
                                     schemas = state.schemas,

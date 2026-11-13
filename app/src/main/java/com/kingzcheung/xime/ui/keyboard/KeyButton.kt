@@ -490,6 +490,8 @@ fun SwipeableKeyButton(
     /** TalkBack 状态播报 */
     a11yState: String? = null,
     labelScale: Float = 1f,
+    predictiveCode: Char? = null,
+    predictiveLongPressValue: ((String) -> String?)? = null,
 ) {
     var isPressed by remember { mutableStateOf(false) }
     var dragOffsetY by remember { mutableStateOf(0f) }
@@ -578,11 +580,18 @@ fun SwipeableKeyButton(
     val keyLabelFontFamily = AppFonts.keyLabelFontFamily
     val keyFontFamily = AppFonts.keyFontFamily
 
+    val routed = predictiveCode != null && LocalPredictiveTouchRouter.current != null
+    val predictiveModifier = predictiveKeyModifier(
+        predictiveCode, false, pressText, swipeText, swipeDownText, longPressItems,
+        { isPressed = it }, onSwipeStateChange, onPress, onRelease, onClick,
+        onSwipe, onSwipeDown, onSwipeLeft, onSwipeRight, onLongPressSelect, predictiveLongPressValue,
+    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
             .fillMaxWidth()
-            .pointerInput(Unit) {
+            .then(predictiveModifier)
+            .legacyKeyPointerInput(routed, Unit) {
                 detectDragGestures(
                     onDragStart = {
                         dragActivated = true
@@ -698,7 +707,7 @@ fun SwipeableKeyButton(
                     }
                 )
             }
-            .pointerInput(text, currentLongPressItems.isNullOrEmpty()) {
+            .legacyKeyPointerInput(routed, text, currentLongPressItems.isNullOrEmpty()) {
                 if (currentLongPressItems.isNullOrEmpty()) {
                     // 容差点击：不因指针漂出键格（isOutOfBounds）而取消，见 detectTolerantTapGestures
                     detectTolerantTapGestures(
@@ -724,7 +733,7 @@ fun SwipeableKeyButton(
                         },
                         onTap = { emitClick(lastPressOffset.x, lastPressOffset.y) }
                     )
-                    return@pointerInput
+                    return@legacyKeyPointerInput
                 }
                 
                 awaitEachGesture {
@@ -1748,6 +1757,8 @@ fun SwipeableKeyButtonLandscape(
     shadowElevation: Dp = 1.dp,
     shadowShapeRadius: Dp = 8.dp,
     labelScale: Float = 1f,
+    predictiveCode: Char? = null,
+    predictiveLongPressValue: ((String) -> String?)? = null,
 ) {
     var isPressed by remember { mutableStateOf(false) }
     var dragOffsetY by remember { mutableStateOf(0f) }
@@ -1835,10 +1846,17 @@ fun SwipeableKeyButtonLandscape(
         )
     }
 
+    val routed = predictiveCode != null && LocalPredictiveTouchRouter.current != null
+    val predictiveModifier = predictiveKeyModifier(
+        predictiveCode, true, pressText, swipeText, swipeDownText, longPressItems,
+        { isPressed = it }, onSwipeStateChange, onPress, onRelease, onClick,
+        onSwipe, onSwipeDown, onSwipeLeft, onSwipeRight, onLongPressSelect, predictiveLongPressValue,
+    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
             .fillMaxWidth()
+            .then(predictiveModifier)
             // 拖拽检测必须放在点击/长按检测之前（外层）：指针 Main pass 由内层先收到事件，
             // 这样抬手先交给点击/长按分支（此时 dragActivated 仍为 true，不会误判成 tap），
             // 再由 onDragEnd 决定是否兜底点击。顺序反过来时 onDragEnd 会先重置 dragActivated
@@ -1848,7 +1866,7 @@ fun SwipeableKeyButtonLandscape(
                 if (swipeText != null || swipeDownText != null ||
                     onSwipeLeft != null || onSwipeRight != null
                 ) {
-                    Modifier.pointerInput(Unit) {
+                    Modifier.legacyKeyPointerInput(routed, Unit) {
                         detectDragGestures(
                             onDragStart = {
                                 dragActivated = true
@@ -1970,7 +1988,7 @@ fun SwipeableKeyButtonLandscape(
                     }
                 } else Modifier
             )
-            .pointerInput(currentText, currentLongPressItems.isNullOrEmpty(), currentOnLongPressSelect != null) {
+            .legacyKeyPointerInput(routed, currentText, currentLongPressItems.isNullOrEmpty(), currentOnLongPressSelect != null) {
                 if (currentLongPressItems.isNullOrEmpty() || currentOnLongPressSelect == null) {
                     // 容差点击：不因指针漂出键格（isOutOfBounds）而取消，见 detectTolerantTapGestures
                     detectTolerantTapGestures(
