@@ -146,6 +146,27 @@ fun UserDictContent(onBack: () -> Unit) {
                 )
             )
         },
+        bottomBar = {
+            if (selectedDict != null && !uiState.isLoading) {
+                Surface(tonalElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = viewModel::previousPage,
+                            enabled = !uiState.isReading && !uiState.isTransferring && uiState.pageIndex > 0
+                        ) { Text(tr(R.string.s_shangyiye)) }
+                        Text(tr(R.string.s_user_dict_page, uiState.pageIndex + 1), style = MaterialTheme.typography.bodySmall)
+                        TextButton(
+                            onClick = viewModel::nextPage,
+                            enabled = !uiState.isReading && !uiState.isTransferring && uiState.hasNextPage
+                        ) { Text(tr(R.string.s_xiayiye)) }
+                    }
+                }
+            }
+        },
         floatingActionButton = {
             if (selectedDict != null) {
                 FloatingActionButton(
@@ -210,8 +231,8 @@ fun UserDictContent(onBack: () -> Unit) {
                     }
 
                     Text(
-                        text = if (uiState.searchQuery.isEmpty()) tr(R.string.s_gong_tiao, uiState.entries.size)
-                        else tr(R.string.s_pipei_tiao_2, uiState.filteredEntries.size, uiState.entries.size),
+                        text = if (uiState.searchQuery.isEmpty()) tr(R.string.s_gong_tiao, uiState.totalEntries)
+                        else tr(R.string.s_pipei_tiao_2, uiState.matchingEntries, uiState.totalEntries),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -231,7 +252,12 @@ fun UserDictContent(onBack: () -> Unit) {
                                 }
                             }
                         }
-                        uiState.entries.isEmpty() -> {
+                        uiState.messageIsError && uiState.message != null && uiState.entries.isEmpty() -> {
+                            Centered {
+                                TextButton(onClick = viewModel::retryRead) { Text(tr(R.string.s_user_dict_retry)) }
+                            }
+                        }
+                        uiState.totalEntries == 0 -> {
                             Centered {
                                 UsageHint(
                                     title = tr(R.string.s_zhebencikuhaimeiyoucitiao),

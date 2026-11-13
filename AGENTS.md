@@ -8,9 +8,10 @@
 - 测试： `./gradlew test`
 - **测试前置**：插件测试从 `build/plugin-js/<name>/main.js` 加载编译产物；跑测试前需先构建插件与测试夹具：
   `xipm build`（仓库根，编译插件）+ `cd tools/xime-plugin && xipm build test-fixture --out ../../build/plugin-js`
+
 ## 用户词典
 用户词典文本码表导入不设总文件大小上限；`UserDictIoManager` 先流式暂存并校验再交给 Rime，禁止恢复整文件字节/文本双份读取。空文件、二进制和词库快照的格式校验仍须保留。
-
+用户词库浏览使用原生导出到 `noBackupFilesDir/userdict_browse` 临时磁盘快照，逐行计数/搜索且每页最多200条，禁止经 `readUserDictText` 整库字符串再解析列表。活跃快照不能放cacheDir（大词库可能触发系统回收）；快照须核对行数和终止符、取消/退出清理，进程首次创建时清理遗留文件；单条异常记录超过65536字符须明确报错，不得无界读取。
 
 ## 插件开发
 - 插件源码为 TypeScript 模块（`plugins/<name>/main.ts` + `manifest.json` + `resources/`）：用 `definePlugin({...})` 定义扩展点并 `export default plugin`；由 Rust CLI `xipm` 编译为 IIFE 单文件 main.js（产物 `var plugin = (...)()` = 宿主 `globalThis.plugin`，QuickJS 执行）

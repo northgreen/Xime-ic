@@ -11,6 +11,10 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 用户词库访问：输入时自动积累的 `<词典名>.userdb`（librime leveldb 用户词典）。
@@ -22,6 +26,8 @@ import java.io.InputStream
  * 同一实现，生成的 `.txt` 码表可互通。单条增删就是把一行码表交给 Import，不必动 native。
  */
 object UserDictIoManager {
+    private val browseSnapshotMutex = Mutex()
+    private var browseStorageInitialized = false
 
     /** 一本用户词库。 */
     data class UserDict(
@@ -50,6 +56,36 @@ object UserDictIoManager {
             .map { UserDict(it.name.removeSuffix(USERDB_EXTENSION), it.lastModified()) }
             .sortedBy { it.name }
     }
+
+    /** native直接流式导出到磁盘，避免JNI整库字符串及全量DictEntry同时占用堆。调用方负责删除。 */
+    suspend fun createBrowseSnapshot(context: Context, dictName: String): File = browseSnapshotMutex.withLock {
+        currentCoroutineContext().ensureActive()
+        // 活跃快照不能放cacheDir：大文件触发系统低空间回收时会在翻页前被删除。
+        val directory = File(context.noBackupFilesDir, "userdict_browse")
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException(tr(R.string.s_wufaxierusuoxuanwenjian))
+        if (!browseStorageInitialized) {
+            directory.listFiles()?.filter { it.name.startsWith("userdict_browse_") }?.forEach { it.delete() }
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("userdict_browse_") }?.forEach { it.delete() }
+            browseStorageInitialized = true
+        }
+        val file = File.createTempFile("userdict_browse_", ".txt", directory)
+        try {
+            val count = RimeEngine.getInstance().exportUserDict(dictName, file.absolutePath)
+            if (count < 0) throw IOException(tr(R.string.s_daochushibai_dabukai_yonghuciku, dictName))
+            // 原生导出器未报告ofstream写失败；核对完整行数及终止符，拒绝磁盘不足的截断结果。
+            val coroutineContext = currentCoroutineContext()
+            if (!userDictSnapshotIsComplete(file, count) { coroutineContext.ensureActive() }) {
+                throw IOException(tr(R.string.s_user_dict_snapshot_incomplete))
+            }
+            file
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+    }
+
+    fun readPage(file: File, query: String, pageIndex: Int, pageSize: Int = 200, checkpoint: () -> Unit = {}): UserDictPage =
+        readUserDictPage(file, query, pageIndex, pageSize, checkpoint)
 
     /** 导出时的建议文件名：`<词典名>.txt`（Rime 的文本码表就是 `.txt`，如 custom_phrase.txt）。 */
     fun exportFileName(dictName: String): String = "$dictName.txt"

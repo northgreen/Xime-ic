@@ -10,6 +10,11 @@ internal object UiTextFallback {
     private val table: Map<Int, String> by lazy {
         mapOf(
         R.string.s_user_dict_line_too_long to "单条词库记录超过65536字符，无法安全读取；词库总大小不受限制",
+        R.string.s_user_dict_snapshot_incomplete to "词库读取不完整，请检查剩余存储空间后重试",
+        R.string.s_user_dict_read_failed to "读取词库失败：%1\$s",
+        R.string.s_user_dict_list_failed to "读取词库列表失败：%1\$s",
+        R.string.s_user_dict_page to "第 %1\$d 页",
+        R.string.s_user_dict_retry to "重试",
         R.string.app_name to "曦码输入法",
         R.string.subtype_label_wubi to "曦码输入法",
         R.string.subtype_label_pinyin to "拼音",

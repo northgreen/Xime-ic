@@ -1,5 +1,10 @@
 <resources>
     <string name="s_user_dict_line_too_long">單條詞庫記錄超過65536字元，無法安全讀取；詞庫總大小不受限制</string>
+    <string name="s_user_dict_snapshot_incomplete">詞庫讀取不完整，請檢查剩餘儲存空間後重試</string>
+    <string name="s_user_dict_read_failed">讀取詞庫失敗：%1$s</string>
+    <string name="s_user_dict_list_failed">讀取詞庫清單失敗：%1$s</string>
+    <string name="s_user_dict_page">第 %1$d 頁</string>
+    <string name="s_user_dict_retry">重試</string>
     <string name="app_name">曦碼輸入法</string>
     <string name="subtype_label_wubi">曦碼輸入法</string>
     <string name="subtype_label_pinyin">拼音</string>

@@ -12,13 +12,18 @@ import com.kingzcheung.xime.settings.DictEntry
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.UserDictIoManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
+import java.io.File
 
 data class UserDictUiState(
     /** 本机用户词库（`<词典名>.userdb`），按名称升序。 */
@@ -30,6 +35,10 @@ data class UserDictUiState(
     val entries: List<DictEntry> = emptyList(),
     val filteredEntries: List<DictEntry> = emptyList(),
     val searchQuery: String = "",
+    val totalEntries: Int = 0,
+    val matchingEntries: Int = 0,
+    val pageIndex: Int = 0,
+    val hasNextPage: Boolean = false,
     /** 正在读取所看词库的词条（native 侧需销毁/重建输入会话，可能可感知地慢）。 */
     val isReading: Boolean = false,
     /** 正在导出 / 导入 / 增删词条（都要销毁重建输入会话，期间不让用户重复触发）。 */
@@ -52,28 +61,52 @@ class UserDictViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(UserDictUiState())
     val uiState: StateFlow<UserDictUiState> = _uiState.asStateFlow()
 
+    private var snapshot: File? = null
+    private var snapshotJob: Job? = null
+    private var pageJob: Job? = null
+    private var refreshJob: Job? = null
+    private var browseGeneration = 0L
+    private var pageGeneration = 0L
+    private var refreshGeneration = 0L
+
     init {
         refresh()
     }
 
     /** 重新列出本机词库；首次（或原先选中的词库已不存在）时选中默认词库并读取词条。 */
     fun refresh() {
-        viewModelScope.launch {
-            if (_uiState.value.dicts.isEmpty()) {
-                _uiState.update { it.copy(isLoading = true) }
+        val request = ++refreshGeneration
+        val selection = browseGeneration
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            try {
+                if (_uiState.value.dicts.isEmpty()) {
+                    _uiState.update { it.copy(isLoading = true) }
+                }
+                val (dicts, defaultDict) = withContext(Dispatchers.IO) {
+                    val listed = UserDictIoManager.list(context)
+                    // 默认看当前方案引用的词典，取不到就用列表第一本。
+                    val preferred = SchemaManager.getEnabledSchemas(context).firstOrNull()
+                        ?.let { SchemaManager.getReferencedDictName(context, it) }
+                    listed to UserDictIoManager.pickDefaultDict(listed.map { it.name }, preferred)
+                }
+                if (request != refreshGeneration) return@launch
+                if (selection != browseGeneration) {
+                    _uiState.update { it.copy(dicts = dicts, isLoading = false) }
+                    return@launch
+                }
+                val current = _uiState.value.selectedDict
+                val keep = current?.takeIf { name -> dicts.any { it.name == name } }
+                val target = keep ?: defaultDict
+                _uiState.update { it.copy(dicts = dicts, isLoading = false) }
+                if (target != current || (snapshot == null && snapshotJob?.isActive != true)) readEntries(target)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == refreshGeneration) {
+                    _uiState.update { it.copy(isLoading = false, message = tr(R.string.s_user_dict_list_failed, e.message), messageIsError = true) }
+                }
             }
-            val (dicts, defaultDict) = withContext(Dispatchers.IO) {
-                val listed = UserDictIoManager.list(context)
-                // 默认看当前方案引用的词典（wubi86 方案 → wubi86.userdb），取不到就用列表第一本
-                val preferred = SchemaManager.getEnabledSchemas(context).firstOrNull()
-                    ?.let { SchemaManager.getReferencedDictName(context, it) }
-                listed to UserDictIoManager.pickDefaultDict(listed.map { it.name }, preferred)
-            }
-            val current = _uiState.value.selectedDict
-            val keep = current?.takeIf { name -> dicts.any { it.name == name } }
-            val target = keep ?: defaultDict
-            _uiState.update { it.copy(dicts = dicts, isLoading = false, selectedDict = target) }
-            if (target != current) readEntries(target)
         }
     }
 
@@ -84,6 +117,15 @@ class UserDictViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun readEntries(dictName: String?) {
+        val request = ++browseGeneration
+        snapshotJob?.cancel()
+        pageJob?.cancel()
+        ++pageGeneration
+        val changed = dictName != _uiState.value.selectedDict
+        if (changed || dictName == null) {
+            snapshot?.delete()
+            snapshot = null
+        }
         if (dictName == null) {
             _uiState.update {
                 it.copy(
@@ -91,29 +133,111 @@ class UserDictViewModel(application: Application) : AndroidViewModel(application
                     entries = emptyList(),
                     filteredEntries = emptyList(),
                     searchQuery = "",
+                    totalEntries = 0,
+                    matchingEntries = 0,
+                    pageIndex = 0,
+                    hasNextPage = false,
                     isReading = false
                 )
             }
             return
         }
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    selectedDict = dictName,
-                    isReading = true,
-                    entries = emptyList(),
-                    filteredEntries = emptyList(),
-                    searchQuery = "",
-                    message = null
-                )
-            }
-            val entries = withContext(Dispatchers.IO) { UserDictIoManager.readEntries(dictName) }
-            _uiState.update {
-                // 读取期间用户可能已切到别的词库，丢弃过期结果
-                if (it.selectedDict != dictName) it
-                else it.copy(entries = entries, filteredEntries = filterEntries(entries, ""), isReading = false)
+        _uiState.update {
+            val state = if (changed) it.copy(
+                entries = emptyList(), filteredEntries = emptyList(), searchQuery = "",
+                totalEntries = 0, matchingEntries = 0, pageIndex = 0, hasNextPage = false
+            ) else it
+            state.copy(selectedDict = dictName, isReading = true, message = if (changed) null else state.message)
+        }
+        snapshotJob = viewModelScope.launch {
+            var created: File? = null
+            try {
+                // Assign inside IO: prompt cancellation at the dispatcher boundary must not lose ownership.
+                withContext(Dispatchers.IO) {
+                    created = UserDictIoManager.createBrowseSnapshot(context, dictName)
+                }
+                currentCoroutineContext().ensureActive()
+                if (request != browseGeneration) return@launch
+                snapshot?.delete()
+                snapshot = created
+                created = null
+                snapshotJob = null
+                loadPage(0)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == browseGeneration) {
+                    snapshotJob = null
+                    showReadError(e)
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { created?.delete() }
             }
         }
+    }
+
+    private fun loadPage(index: Int) {
+        val file = snapshot ?: return
+        val query = _uiState.value.searchQuery
+        val selection = browseGeneration
+        val request = ++pageGeneration
+        pageJob?.cancel()
+        _uiState.update { it.copy(isReading = true) }
+        pageJob = viewModelScope.launch {
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    val coroutineContext = currentCoroutineContext()
+                    UserDictIoManager.readPage(file, query, index, checkpoint = { coroutineContext.ensureActive() })
+                }
+                if (request != pageGeneration || selection != browseGeneration) return@launch
+                _uiState.update {
+                    it.copy(
+                        entries = page.entries, filteredEntries = page.entries,
+                        totalEntries = page.totalEntries, matchingEntries = page.matchingEntries,
+                        pageIndex = page.pageIndex, hasNextPage = page.hasNext,
+                        isReading = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == pageGeneration && selection == browseGeneration) showReadError(e)
+            }
+        }
+    }
+
+    private fun showReadError(error: Exception) {
+        _uiState.update {
+            it.copy(isReading = false, message = tr(R.string.s_user_dict_read_failed, error.message), messageIsError = true)
+        }
+    }
+
+    fun nextPage() {
+        val state = _uiState.value
+        if (state.isReading || !state.hasNextPage) return
+        loadPage(state.pageIndex + 1)
+    }
+
+    fun previousPage() {
+        val state = _uiState.value
+        if (state.isReading || state.pageIndex == 0) return
+        loadPage(state.pageIndex - 1)
+    }
+
+    fun retryRead() {
+        if (_uiState.value.isReading) return
+        readEntries(_uiState.value.selectedDict)
+    }
+
+    override fun onCleared() {
+        ++browseGeneration
+        ++pageGeneration
+        snapshotJob?.cancel()
+        pageJob?.cancel()
+        refreshJob?.cancel()
+        snapshot?.delete()
+        snapshot = null
+        super.onCleared()
     }
 
     /**
@@ -208,26 +332,19 @@ class UserDictViewModel(application: Application) : AndroidViewModel(application
         result: Result<Int>,
         message: (Result<Int>) -> String,
     ) {
-        val entries = if (result.isSuccess) {
-            withContext(Dispatchers.IO) { UserDictIoManager.readEntries(dictName) }
-        } else {
-            null
-        }
         _uiState.update { state ->
             if (state.selectedDict != dictName) {
-                state
+                state.copy(isTransferring = false)
             } else {
                 state.copy(
                     isTransferring = false,
-                    entries = entries ?: state.entries,
-                    filteredEntries = entries?.let { filterEntries(it, state.searchQuery) }
-                        ?: state.filteredEntries,
                     message = message(result),
                     messageIsError = result.isFailure
                 )
             }
         }
         if (result.isSuccess) {
+            if (_uiState.value.selectedDict == dictName) readEntries(dictName)
             // userdb 被改写 ⇒ 列表里的时间戳需要刷新（选择不变，不会重复读取词条）
             refresh()
         }
@@ -239,17 +356,11 @@ class UserDictViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query, filteredEntries = filterEntries(it.entries, query)) }
+        if (query == _uiState.value.searchQuery) return
+        _uiState.update { it.copy(searchQuery = query) }
+        if (snapshotJob?.isActive != true) loadPage(0)
     }
 
     fun clearSearch() = setSearchQuery("")
 
-    private fun filterEntries(entries: List<DictEntry>, query: String): List<DictEntry> {
-        if (query.isEmpty()) return entries
-        val lower = query.lowercase(Locale.ROOT)
-        return entries.filter {
-            it.word.contains(query) || it.code.contains(query, ignoreCase = true) ||
-                it.code.lowercase(Locale.ROOT).contains(lower)
-        }
-    }
 }
