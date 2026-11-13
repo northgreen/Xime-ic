@@ -214,6 +214,7 @@ fun KeyboardLayout(
     // 监听手势配置版本号，部署后强制刷新键帽显示
     val cfgVer by KeysConfigHelper.configVersion.collectAsState()
     val predictive = rememberPredictiveTouchState(uiState, isAsciiMode, candidateState, cfgVer, callbacks.onCursorMove)
+    val predictiveRegionImage = rememberPredictiveRegionImage(predictive.router, predictive.debug, keyboardCoordinates)
     val predictivePointers = LocalPredictivePointers.current
 
     fun processSwipeState(state: SwipeState, bounds: Rect) {
@@ -286,11 +287,7 @@ fun KeyboardLayout(
             }
             .drawWithContent {
                 drawContent()
-                if (predictive.debug) predictive.router?.let { router ->
-                    drawPredictiveTouchRegions(router) { point ->
-                        keyboardCoordinates?.takeIf { it.isAttached }?.localToRoot(point) ?: point
-                    }
-                }
+                drawPredictiveTouchRegions(predictiveRegionImage.value)
                 bubbleData?.let { drawSwipeBubble(it) }
             }
             .padding(bottom = if (uiState.isFloatingMode || isLandscape) {0.dp} else {0.dp})

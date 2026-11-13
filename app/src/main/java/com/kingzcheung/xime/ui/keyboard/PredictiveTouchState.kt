@@ -9,9 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.kingzcheung.xime.BuildConfig
@@ -97,23 +94,4 @@ internal fun rememberPredictiveTouchState(
     }
     DisposableEffect(router) { onDispose { router?.cancelAll() } }
     return PredictiveTouchState(router, BuildConfig.DEBUG && debug && active)
-}
-
-/** 与实际裁决共用 targetAt；覆盖层只绘制，不接收触摸。 */
-internal fun DrawScope.drawPredictiveTouchRegions(router: PredictiveTouchRouter, toRoot: (Offset) -> Offset) {
-    router.revision.value
-    val step = 8f
-    var y = 0f
-    while (y < size.height) {
-        var x = 0f
-        while (x < size.width) {
-            val key = router.targetAt(toRoot(Offset(x + step / 2, y + step / 2)))
-            if (key != null) {
-                val hue = ((key.code.code - 'a'.code) * 137.5f) % 360f
-                drawRect(Color.hsv(hue, 0.7f, 0.9f, 0.22f), Offset(x, y), androidx.compose.ui.geometry.Size(step, step))
-            }
-            x += step
-        }
-        y += step
-    }
 }

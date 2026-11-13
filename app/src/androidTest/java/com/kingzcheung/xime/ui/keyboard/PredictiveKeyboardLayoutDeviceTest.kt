@@ -30,7 +30,10 @@ class PredictiveKeyboardLayoutDeviceTest {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val hadValue = prefs.contains(SettingsPreferences.KEY_PREDICTIVE_TOUCH_ENABLED)
         val oldValue = SettingsPreferences.isPredictiveTouchEnabled(context)
+        val hadDebug = prefs.contains(SettingsPreferences.KEY_PREDICTIVE_TOUCH_DEBUG)
+        val oldDebug = SettingsPreferences.isPredictiveTouchDebugEnabled(context)
         SettingsPreferences.setPredictiveTouchEnabled(context, true)
+        SettingsPreferences.setPredictiveTouchDebugEnabled(context, true)
         try {
             val output = mutableListOf<String>()
             val pressed = mutableListOf<String>()
@@ -69,6 +72,8 @@ class PredictiveKeyboardLayoutDeviceTest {
         } finally {
             if (hadValue) SettingsPreferences.setPredictiveTouchEnabled(context, oldValue)
             else prefs.edit().remove(SettingsPreferences.KEY_PREDICTIVE_TOUCH_ENABLED).apply()
+            if (hadDebug) SettingsPreferences.setPredictiveTouchDebugEnabled(context, oldDebug)
+            else prefs.edit().remove(SettingsPreferences.KEY_PREDICTIVE_TOUCH_DEBUG).apply()
         }
     }
 }

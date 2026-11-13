@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.kingzcheung.xime.keyboard.prediction.PredictiveHitTest
 import com.kingzcheung.xime.keyboard.prediction.TouchKey
+import com.kingzcheung.xime.keyboard.prediction.PredictiveRegionSnapshot
 import com.kingzcheung.xime.keyboard.prediction.TouchCalibration
 import kotlin.math.abs
 
@@ -96,6 +97,12 @@ internal class PredictiveTouchRouter {
 
     fun targetAt(position: Offset): PredictiveKey? {
         return PredictiveHitTest.resolve(position.x, position.y, geometry, probabilities, calibrations)?.let(keys::get)
+    }
+
+    /** 在主线程快照数值，后台渲染不能读取可变路由器和按键动作。 */
+    fun regionSnapshot(): PredictiveRegionSnapshot {
+        revision.value
+        return PredictiveRegionSnapshot(geometry, probabilities.toMap(), calibrations.toMap())
     }
 
     private fun updateGeometry() {

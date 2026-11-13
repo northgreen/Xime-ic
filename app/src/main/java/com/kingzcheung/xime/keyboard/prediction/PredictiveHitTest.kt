@@ -31,6 +31,30 @@ object PredictiveHitTest {
         val baseline = keys.firstOrNull { it.contains(x, y) } ?: return null
         if (!baseline.code.isLetterCode() || keys.any { !it.hasValidBounds() }) return baseline.id
         val weights = usableWeights(probabilities) ?: return baseline.id
+        return resolveWeighted(x, y, baseline, keys, weights, calibrations)
+    }
+
+    /** 批量可视化只归一化一次，裁决规则与单次触摸共用。 */
+    fun prepare(
+        keys: List<TouchKey>,
+        probabilities: Map<Char, Float>,
+        calibrations: Map<Char, TouchCalibration> = emptyMap(),
+    ): (Float, Float) -> Long? {
+        val weights = if (keys.all { it.hasValidBounds() }) usableWeights(probabilities) else null
+        return { x, y ->
+            val baseline = keys.firstOrNull { it.contains(x, y) }
+            when {
+                baseline == null -> null
+                weights == null || !baseline.code.isLetterCode() -> baseline.id
+                else -> resolveWeighted(x, y, baseline, keys, weights, calibrations)
+            }
+        }
+    }
+
+    private fun resolveWeighted(
+        x: Float, y: Float, baseline: TouchKey, keys: List<TouchKey>,
+        weights: Map<Char, Double>, calibrations: Map<Char, TouchCalibration>,
+    ): Long {
         val baselineScore = score(x, y, baseline, weights, calibrations)
         var winner = baseline.id
         var bestGain = MIN_SCORE_GAIN

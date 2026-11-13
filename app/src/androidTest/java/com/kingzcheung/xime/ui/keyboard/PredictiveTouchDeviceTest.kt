@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -41,6 +42,8 @@ class PredictiveTouchDeviceTest {
     private val presses = mutableListOf<String>()
     private val states = mutableListOf<SwipeState>()
     private val router = PredictiveTouchRouter()
+    private val overlayEnabled = mutableStateOf(false)
+    private lateinit var overlayImage: androidx.compose.runtime.State<androidx.compose.ui.graphics.ImageBitmap?>
 
     private fun keyboard(compact: Boolean = false, longPress: Boolean = false, scale: Float = 1f, displayB: String = "b") {
         router.probabilities = mapOf('b' to 1f)
@@ -48,11 +51,13 @@ class PredictiveTouchDeviceTest {
             MaterialTheme {
                 var coordinates by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                 val pointers = remember { mutableSetOf<androidx.compose.ui.input.pointer.PointerId>() }
+                overlayImage = rememberPredictiveRegionImage(router, overlayEnabled.value, coordinates)
                 CompositionLocalProvider(LocalPredictiveTouchRouter provides router) {
                     Box(
                         Modifier.size(200.dp, 100.dp)
                             .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }
                             .onGloballyPositioned { coordinates = it }
+                            .drawWithContent { drawContent(); drawPredictiveTouchRegions(overlayImage.value) }
                             .predictiveTouchInput(router, { point -> coordinates?.localToRoot(point) ?: point }, pointers)
                             .testTag("keys"),
                     ) {
@@ -107,6 +112,25 @@ class PredictiveTouchDeviceTest {
         assertNotEquals(beforeColor, pressed[pressed.width / 2, pressed.height / 3])
         compose.onNodeWithTag("keys").performTouchInput { up() }
         compose.runOnIdle { assertEquals(listOf("b"), clicks); assertEquals(SwipeState(), states.last()) }
+    }
+
+    @Test fun debugImageIsReusedForPressedFramesAndInvalidatedForPredictionAndToggle() {
+        overlayEnabled.value = true
+        keyboard()
+        compose.waitUntil(5_000) { overlayImage.value != null }
+        val first = overlayImage.value
+        compose.onNodeWithTag("keys").performTouchInput { down(Offset(width * 0.475f, height * 0.5f)) }
+        repeat(8) { compose.mainClock.advanceTimeByFrame(); compose.onNodeWithTag("keys").captureToImage() }
+        compose.runOnIdle {
+            org.junit.Assert.assertSame("Pressed redraws must not rebuild the region texture", first, overlayImage.value)
+            assertEquals(listOf("b"), presses)
+            assertTrue(clicks.isEmpty())
+        }
+        compose.onNodeWithTag("keys").performTouchInput { up() }
+        compose.waitUntil(5_000) { overlayImage.value != null && overlayImage.value !== first }
+        compose.runOnIdle { assertEquals(listOf("b"), clicks); overlayEnabled.value = false }
+        compose.waitForIdle()
+        compose.runOnIdle { org.junit.Assert.assertNull(overlayImage.value) }
     }
 
     @Test fun customDisplayLabelNeverBecomesNativeOrLearningLetterIdentity() {
