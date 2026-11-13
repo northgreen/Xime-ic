@@ -6,9 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /**
- * 用户词库导出/导入中**不依赖引擎**的部分：建议文件名、导入前文本校验、限量读取。
+ * 用户词库导出/导入中**不依赖引擎**的部分：建议文件名、导入前文本校验、流式暂存。
  * 真正的 Export/Import 走 JNI（librime UserDictManager），由真机端到端验证覆盖。
  */
 class UserDictIoManagerTest {
@@ -132,41 +135,57 @@ class UserDictIoManagerTest {
         assertNotNull(UserDictIoManager.validateImportText(text))
     }
 
-    // ---- 限量读取 ----
+    // ---- 无大小上限的流式暂存 ----
 
     @Test
-    fun `readAllBytesLimited returns whole stream when under limit`() {
-        val source = ByteArray(100) { it.toByte() }
-
-        val bytes = UserDictIoManager.readAllBytesLimited(ByteArrayInputStream(source), 1024)
-
-        assertEquals(100, bytes.size)
-        assertTrue(source.contentEquals(bytes))
+    fun `prepareImport preserves utf8 content`() = withImportFile { file ->
+        val source = "# Rime user dictionary export\r\n中国\tzhong guo\t1\r\n".toByteArray()
+        ByteArrayInputStream(source).use { UserDictIoManager.prepareImport(it, file) }
+        assertTrue(source.contentEquals(file.readBytes()))
     }
 
     @Test
-    fun `readAllBytesLimited returns empty for empty stream`() {
-        assertEquals(0, UserDictIoManager.readAllBytesLimited(ByteArrayInputStream(ByteArray(0)), 1024).size)
+    fun `prepareImport rejects empty stream`() = withImportFile { file ->
+        assertImportRejected(ByteArrayInputStream(byteArrayOf()), file, "空")
     }
 
     @Test
-    fun `readAllBytesLimited stops one byte past limit`() {
-        val source = ByteArray(512 * 1024) { 65 }
-
-        val bytes = UserDictIoManager.readAllBytesLimited(ByteArrayInputStream(source), 1024)
-
-        // 只多读 1 字节 ⇒ 调用方用 size > limit 判超限，不会把大文件整个读进内存
-        assertEquals(1025, bytes.size)
+    fun `prepareImport accepts generated dictionary larger than previous eight MiB cap`() = withImportFile { file ->
+        val row = "测试\tce shi\t1\n".toByteArray()
+        val repeats = 700_000
+        val size = row.size.toLong() * repeats
+        // 输入按需生成，不在测试或生产路径中构建完整大文件字节数组。
+        val input = object : InputStream() {
+            var position = 0L
+            override fun read(): Int = if (position >= size) -1 else {
+                val value = row[(position % row.size).toInt()].toInt() and 0xFF
+                position++
+                value
+            }
+        }
+        input.use { UserDictIoManager.prepareImport(it, file) }
+        assertTrue(file.length() > 8L * 1024 * 1024)
+        assertEquals(size, file.length())
     }
 
     @Test
-    fun `readAllBytesLimited handles limit boundary exactly`() {
-        val source = ByteArray(1024) { 66 }
+    fun `prepareImport checks beyond valid rows for trailing binary content`() = withImportFile { file ->
+        val text = "词\tci\t1\n".repeat(20_000) + "\u0000"
+        assertImportRejected(ByteArrayInputStream(text.toByteArray()), file, "不是文本")
+    }
 
-        val bytes = UserDictIoManager.readAllBytesLimited(ByteArrayInputStream(source), 1024)
+    private fun withImportFile(test: (File) -> Unit) {
+        val file = File.createTempFile("userdict-import-test-", ".txt")
+        try { test(file) } finally { file.delete() }
+    }
 
-        // 正好等于上限：不算超限
-        assertEquals(1024, bytes.size)
+    private fun assertImportRejected(input: InputStream, file: File, message: String) {
+        try {
+            input.use { UserDictIoManager.prepareImport(it, file) }
+            throw AssertionError("Expected invalid dictionary to be rejected")
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty(), error.message.orEmpty().contains(message))
+        }
     }
 
     // ---- 默认词库选择 ----

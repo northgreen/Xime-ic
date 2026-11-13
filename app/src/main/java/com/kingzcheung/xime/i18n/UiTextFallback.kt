@@ -9,6 +9,7 @@ import com.kingzcheung.xime.R
 internal object UiTextFallback {
     private val table: Map<Int, String> by lazy {
         mapOf(
+        R.string.s_user_dict_line_too_long to "单条词库记录超过65536字符，无法安全读取；词库总大小不受限制",
         R.string.app_name to "曦码输入法",
         R.string.subtype_label_wubi to "曦码输入法",
         R.string.subtype_label_pinyin to "拼音",
@@ -169,7 +170,6 @@ internal object UiTextFallback {
         R.string.s_shangchuankuaizhaoshibai to "上传快照失败",
         R.string.s_daochushibai_dabukai_yonghuciku to "导出失败：打不开「%1\$s」用户词库",
         R.string.s_wufaxierusuoxuanwenjian to "无法写入所选文件",
-        R.string.s_wenjianguoda_chaoguo_mb_buxian_d5be8 to "文件过大（超过 %1\$s MB），不像是码表",
         R.string.s_daorushibai_yinqingjujuelezheg_d34a6 to "导入失败：引擎拒绝了这个文件",
         R.string.s_cibunenghanzhibiaofuhuohuanxing to "词不能含制表符或换行",
         R.string.s_bianmabunenghanzhibiaofuhuohua_4b44f to "编码不能含制表符或换行",

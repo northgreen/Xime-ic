@@ -1,4 +1,5 @@
 <resources>
+    <string name="s_user_dict_line_too_long">單條詞庫記錄超過65536字元，無法安全讀取；詞庫總大小不受限制</string>
     <string name="app_name">曦碼輸入法</string>
     <string name="subtype_label_wubi">曦碼輸入法</string>
     <string name="subtype_label_pinyin">拼音</string>
@@ -167,7 +168,6 @@
     <string name="s_shangchuankuaizhaoshibai">上傳快照失敗</string>
     <string name="s_daochushibai_dabukai_yonghuciku">匯出失敗：無法開啟「%1$s」用戶詞庫</string>
     <string name="s_wufaxierusuoxuanwenjian">無法寫入所選檔案</string>
-    <string name="s_wenjianguoda_chaoguo_mb_buxian_d5be8">檔案過大（超過 %1$s MB），不像是碼錶</string>
     <string name="s_daorushibai_yinqingjujuelezheg_d34a6">匯入失敗：引擎拒絕了這個檔案</string>
     <string name="s_cibunenghanzhibiaofuhuohuanxing">詞不能含製表符或換行</string>
     <string name="s_bianmabunenghanzhibiaofuhuohua_4b44f">編碼不能含製表符或換行</string>

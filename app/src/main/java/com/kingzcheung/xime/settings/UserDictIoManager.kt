@@ -7,7 +7,7 @@ import com.kingzcheung.xime.i18n.tr
 import android.content.Context
 import android.net.Uri
 import com.kingzcheung.xime.rime.RimeEngine
-import java.io.ByteArrayOutputStream
+import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -30,12 +30,8 @@ object UserDictIoManager {
         val lastModified: Long
     )
 
-    /** 导入文件大小上限：真人词库码表只有几十 KB，超过就是选错文件了。 */
-    internal const val MAX_IMPORT_BYTES = 8 * 1024 * 1024
-
     private const val USERDB_EXTENSION = ".userdb"
     private const val EXPORT_TEMP_NAME = "userdict_export.txt"
-    private const val IMPORT_TEMP_NAME = "userdict_import.txt"
     /** 单条增删用的临时码表（与整库导入分开，避免互相覆盖）。 */
     private const val EDIT_TEMP_NAME = "userdict_edit.txt"
 
@@ -53,16 +49,6 @@ object UserDictIoManager {
             .filter { it.name.endsWith(USERDB_EXTENSION) }
             .map { UserDict(it.name.removeSuffix(USERDB_EXTENSION), it.lastModified()) }
             .sortedBy { it.name }
-    }
-
-    /**
-     * 读取一本用户词库的词条（文本码表格式：`词<TAB>码<TAB>频率`，只读）。
-     * 空列表表示该库暂无词条或读取失败（打不开、非 userdb）。
-     */
-    fun readEntries(dictName: String): List<DictEntry> {
-        val text = RimeEngine.getInstance().readUserDictText(dictName)
-        if (text.isBlank()) return emptyList()
-        return DictionaryHelper.parseCodeTable(text)
     }
 
     /** 导出时的建议文件名：`<词典名>.txt`（Rime 的文本码表就是 `.txt`，如 custom_phrase.txt）。 */
@@ -94,24 +80,17 @@ object UserDictIoManager {
      * 从系统文件选择器选定的文件导入进指定用户词库。
      *
      * **合并**语义（librime `UserDictImporter`）：同词条取较大频率、负频率视为删除标记，
-     * 不会清空原有条目。导入前先用 [validateImportText] 挡住明显选错的文件 ——
+     * 不会清空原有条目。导入前先用 [prepareImport] 挡住明显选错的文件 ——
      * 导入会真正改动用户词库，不能把二进制垃圾写进去。
      *
      * @return 成功解析并写入的条目数
      */
     fun importFrom(context: Context, dictName: String, uri: Uri): Result<Int> = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-            readAllBytesLimited(input, MAX_IMPORT_BYTES)
-        } ?: throw IOException(tr(R.string.s_wufaduqusuoxuanwenjian))
-        if (bytes.size > MAX_IMPORT_BYTES) {
-            throw IOException(tr(R.string.s_wenjianguoda_chaoguo_mb_buxian_d5be8, MAX_IMPORT_BYTES / 1024 / 1024))
-        }
-        val text = bytes.toString(Charsets.UTF_8)
-        validateImportText(text)?.let { throw IOException(it) }
-
-        val temp = File(context.cacheDir, IMPORT_TEMP_NAME)
+        val temp = File.createTempFile("userdict_import_", ".txt", context.cacheDir)
         try {
-            temp.writeText(text, Charsets.UTF_8)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                prepareImport(input, temp)
+            } ?: throw IOException(tr(R.string.s_wufaduqusuoxuanwenjian))
             val count = RimeEngine.getInstance().importUserDict(dictName, temp.absolutePath)
             if (count < 0) throw IOException(tr(R.string.s_daorushibai_yinqingjujuelezheg_d34a6))
             count
@@ -219,24 +198,38 @@ object UserDictIoManager {
      * 只挡住"空文件 / 二进制文件 / 完全没有码表行"这三种典型误选。
      */
     internal fun validateImportText(text: String): String? {
-        if (text.isBlank()) return tr(R.string.s_wenjianshikongde)
-        if (text.contains('\u0000')) return tr(R.string.s_bushiwenben_wenjian)
+        return text.reader().buffered().use(::validateImportReader)
+    }
+
+    /** 总文件大小不设上限；只暂存到磁盘，避免文件字节与完整文本同时驻留内存。 */
+    internal fun prepareImport(input: InputStream, destination: File) {
+        destination.outputStream().use { output -> input.copyTo(output) }
+        destination.bufferedReader(Charsets.UTF_8).use(::validateImportReader)?.let { throw IOException(it) }
+    }
+
+    private fun validateImportReader(reader: BufferedReader): String? {
         // 词库快照（`<词典名>.userdb.txt`）与码表列序不同：快照是「码 \t 词 \t c=.. d=.. t=..」，
         // 用码表导入器读会把码与词写反。快照请走 同步与备份 → 导入快照（由引擎按时间戳合并）。
-        val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (firstLine.startsWith("# Rime user dictionary") &&
-            !firstLine.startsWith("# Rime user dictionary export")
-        ) {
-            return tr(R.string.s_zheshicikukuaizhao_userdb_txt_21427)
-        }
-        val entries = text.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith('#') }
-            .count { line ->
-                val parts = line.split('\t')
-                parts.size >= 2 && parts[0].isNotBlank() && parts[1].isNotBlank()
+        var hasContent = false
+        var isSnapshot = false
+        var hasEntry = false
+        reader.forEachUserDictLine { raw ->
+            if ('\u0000' in raw) return tr(R.string.s_bushiwenben_wenjian)
+            val line = raw.trim()
+            if (line.isEmpty()) return@forEachUserDictLine
+            if (!hasContent) {
+                isSnapshot = line.startsWith("# Rime user dictionary") &&
+                    !line.startsWith("# Rime user dictionary export")
+                hasContent = true
             }
-        if (entries == 0) return tr(R.string.s_meizhaodao_ci_zhibiaofu_ma_ges_1e4af)
+            if (!line.startsWith('#')) {
+                val parts = line.split('\t', limit = 3)
+                if (parts.size >= 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) hasEntry = true
+            }
+        }
+        if (!hasContent) return tr(R.string.s_wenjianshikongde)
+        if (isSnapshot) return tr(R.string.s_zheshicikukuaizhao_userdb_txt_21427)
+        if (!hasEntry) return tr(R.string.s_meizhaodao_ci_zhibiaofu_ma_ges_1e4af)
         return null
     }
 
@@ -249,19 +242,4 @@ object UserDictIoManager {
         return if (preferred != null && preferred in dictNames) preferred else dictNames.first()
     }
 
-    /**
-     * 读取至多 [limit] 字节；若源更长，则只多读 1 字节返回（`size > limit` 即超限），
-     * 由调用方判超。手写而不用 `InputStream.readNBytes`：后者要 API 33。
-     */
-    internal fun readAllBytesLimited(input: InputStream, limit: Int): ByteArray {
-        val buffer = ByteArrayOutputStream()
-        val chunk = ByteArray(64 * 1024)
-        while (true) {
-            val read = input.read(chunk)
-            if (read < 0) break
-            buffer.write(chunk, 0, minOf(read, limit + 1 - buffer.size()))
-            if (buffer.size() > limit) break
-        }
-        return buffer.toByteArray()
-    }
 }
