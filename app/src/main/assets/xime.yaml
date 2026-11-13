@@ -108,6 +108,27 @@ color_schemes:
     name: "动态配色"
     dynamic_color: true
 
+  # Frappé 保持日夜一致的暗色调：Base / Surface 0 / Surface 1，Lavender 强调。
+  catppuccin_frappe:
+    name: "Catppuccin Frappé"
+    primary_color: 0xBABBF1
+    special_key_bg_color: 0x51576D
+    special_key_bg_color_dark: 0x51576D
+    keyboard_background:
+      type: solid
+      color: 0x303446
+      color_dark: 0x303446
+    key_bg_color: 0x414559
+    key_bg_color_dark: 0x414559
+    key_text_color: 0xC6D0F5
+    key_text_color_dark: 0xC6D0F5
+    candidate_text_color: 0xC6D0F5
+    candidate_text_color_dark: 0xC6D0F5
+    candidate_selected_text_color: 0x303446
+    candidate_selected_text_color_dark: 0x303446
+    candidate_selected_bg_color: 0xBABBF1
+    candidate_selected_bg_color_dark: 0xBABBF1
+
   lavender_purple:
     name: "薰衣草紫"
     primary_color: 0x8F73E2
