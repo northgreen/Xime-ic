@@ -342,7 +342,7 @@ private fun UserDictAddSheet(
         sheetState = rememberModalBottomSheetState(),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
             Text(
                 tr(R.string.s_tianjiacitiao), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 20.dp)
@@ -371,7 +371,7 @@ private fun UserDictAddSheet(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text(tr(R.string.s_quxiao)) }
                 Spacer(modifier = Modifier.width(8.dp))

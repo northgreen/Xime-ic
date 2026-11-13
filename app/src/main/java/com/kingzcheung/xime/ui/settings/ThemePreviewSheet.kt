@@ -94,7 +94,7 @@ fun ThemePreviewSheet(
 
             ThemePreviewPager(theme = theme)
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -107,7 +107,7 @@ fun ThemePreviewSheet(
                         .height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
-                    Text(tr(R.string.s_quxiao), fontSize = 16.sp)
+                    Text(tr(R.string.s_quxiao), style = MaterialTheme.typography.bodyLarge)
                 }
                 Button(
                     onClick = onApply,
@@ -116,7 +116,7 @@ fun ThemePreviewSheet(
                         .height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                 ) {
-                    Text(tr(R.string.s_yingyong), fontSize = 16.sp)
+                    Text(tr(R.string.s_yingyong), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -394,6 +394,7 @@ private fun PreviewCandidate(
             text = text,
             color = if (isSelected) selectedTextColor else textColor,
             fontSize = textSize.sp,
+            style = SettingsPreviewTextStyle,
             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
         )
@@ -448,6 +449,7 @@ private fun RowScope.PreviewKey(
             Text(
                 text = label,
                 fontSize = fontSize,
+                style = SettingsPreviewTextStyle,
                 color = textColor,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

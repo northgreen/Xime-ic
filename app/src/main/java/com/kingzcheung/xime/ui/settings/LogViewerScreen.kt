@@ -277,7 +277,7 @@ private fun LogContentSection(
                 items(lines) { line ->
                     Text(
                         text = line,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = when {
                             line.contains("ERROR") -> MaterialTheme.colorScheme.error
                             line.contains("WARNING") -> MaterialTheme.colorScheme.secondary

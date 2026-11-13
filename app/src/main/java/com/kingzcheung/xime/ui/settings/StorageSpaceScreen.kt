@@ -145,7 +145,7 @@ fun StorageSpaceScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
                             text = tr(R.string.s_shujumuluzhanyong),
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -155,21 +155,21 @@ fun StorageSpaceScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = tr(R.string.s_zhengzaisaomiao),
-                                    fontSize = 13.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         } else {
                             Text(
                                 text = Formatter.formatFileSize(context, StorageStats.totalSize(list)),
-                                fontSize = 24.sp,
+                                fontSize = 21.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tr(R.string.s_jintongjiyingyongshujumulu_buh_06782),
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -215,21 +215,21 @@ fun StorageSpaceScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = category.title,
-                                        fontSize = 16.sp,
+                                        style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = category.description,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        lineHeight = 16.sp
+                                        lineHeight = 13.6.sp
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = Formatter.formatFileSize(context, category.sizeBytes),
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (category.navigable) {

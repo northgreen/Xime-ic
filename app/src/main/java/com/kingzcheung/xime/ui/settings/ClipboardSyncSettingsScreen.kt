@@ -137,7 +137,7 @@ fun ClipboardSyncSettingsContent(
                 .padding(horizontal = 16.dp)
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!syncEnabled) {
                 Text(

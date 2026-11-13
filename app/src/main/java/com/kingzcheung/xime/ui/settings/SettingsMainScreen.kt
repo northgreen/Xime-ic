@@ -129,7 +129,7 @@ fun SettingsMainContent(
                 .padding(horizontal = 16.dp)
                 .imePadding(),
             contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 SettingsSection(title = tr(R.string.s_shurufa), content = {
@@ -178,7 +178,7 @@ fun SettingsMainContent(
                                     if (isFocused) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
                                 )
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             BasicTextField(
                                 value = testText,

@@ -73,7 +73,7 @@ fun KeyEffectSettingsContent(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
                 SettingsSection(title = tr(R.string.s_anjianyinxiao), content = {

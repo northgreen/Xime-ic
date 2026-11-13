@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -207,25 +208,25 @@ fun AboutContent(
                     ) {
                         Text(
                             text = tr(R.string.s_xima_xime),
-                            fontSize = 28.sp,
+                            fontSize = 24.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = tr(R.string.s_jiyurime_goujian_zhichiwubi_pi_a444c),
-                            fontSize = 13.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = tr(R.string.s_banben, AppInfo.versionName, AppInfo.versionCode),
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = tr(R.string.s_goujian, AppInfo.gitHash),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -246,7 +247,7 @@ fun AboutContent(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = tr(R.string.s_chakanzuixinbanben),
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -268,7 +269,7 @@ fun AboutContent(
                     ) {
                         Text(
                             text = tr(R.string.s_zuozhe),
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -287,12 +288,12 @@ fun AboutContent(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Kor1 (kingzcheung)",
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = "github.com/kingzcheung",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -332,12 +333,12 @@ fun AboutContent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = tr(R.string.s_yuandaima),
-                                fontSize = 16.sp,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "github.com/ximeiorg/Xime",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -447,7 +448,7 @@ fun AboutContent(
                     ) {
                         Text(
                             text = tr(R.string.s_shebeixinxi),
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -471,7 +472,8 @@ internal fun SettingsItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -482,7 +484,7 @@ internal fun SettingsItem(
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f)
         )
         if (trailing != null) {
@@ -507,12 +509,12 @@ private fun InfoRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
     }
@@ -560,7 +562,7 @@ fun PrivacyPolicyContent(
                     ) {
                         Text(
                             text = tr(R.string.s_ximayinsicelve),
-                            fontSize = 18.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -598,7 +600,7 @@ fun PrivacyPolicyContent(
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = tr(R.string.s_gengxinriqi_2026nian4yue),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -613,15 +615,15 @@ private fun PrivacySection(title: String, content: String) {
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = content,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            lineHeight = 20.sp
+            lineHeight = 17.sp
         )
     }
 }
@@ -679,7 +681,7 @@ fun LicensesContent(
                         ) {
                             Text(
                                 text = item.name,
-                                fontSize = 16.sp,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Icon(
@@ -692,7 +694,7 @@ fun LicensesContent(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = item.license,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }

@@ -19,6 +19,18 @@ fun SettingsScreen(
     onThemeChanged: () -> Unit = {},
     onWizardBack: () -> Unit = {}
 ) {
+    SettingsTheme {
+        SettingsNavigation(initialRoute, initialPluginId, onThemeChanged, onWizardBack)
+    }
+}
+
+@Composable
+private fun SettingsNavigation(
+    initialRoute: String?,
+    initialPluginId: String?,
+    onThemeChanged: () -> Unit,
+    onWizardBack: () -> Unit,
+) {
     val navController = rememberNavController()
     val startDestination = if (initialRoute == "manage_dict") SettingsRoutes.Dictionary
     else if (initialRoute == "schema") SettingsRoutes.Schema

@@ -141,7 +141,7 @@ fun WirelessImportSheet(
                     text = serverUrl!!,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
+                        fontSize = 16.sp
                     ),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
@@ -162,7 +162,7 @@ fun WirelessImportSheet(
             }
 
             if (uploadResults.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = tr(R.string.s_yidaoru_2, uploadResults.size),
                     style = MaterialTheme.typography.titleSmall,
@@ -196,7 +196,7 @@ fun WirelessImportSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }

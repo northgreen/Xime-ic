@@ -79,7 +79,7 @@ fun DictionaryHubContent(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SettingsSection(title = tr(R.string.s_cikuneirong), content = {
                 SettingsItem(

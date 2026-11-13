@@ -289,7 +289,7 @@ fun HandwritingCaptureScreen(onBack: () -> Unit) {
                 actions = {
                     Text(
                         text = tr(R.string.s_yicai, samples.size),
-                        fontSize = 13.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(end = 4.dp),
                     )
@@ -340,7 +340,7 @@ fun HandwritingCaptureScreen(onBack: () -> Unit) {
                 } else {
                     tr(R.string.s_gong_gemubiaozi_shengyu_ge, targetChars.size, remaining.size)
                 },
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
@@ -381,13 +381,13 @@ fun HandwritingCaptureScreen(onBack: () -> Unit) {
                         ) {
                             Text(
                                 text = chStr,
-                                fontSize = 19.sp,
+                                fontSize = 16.5.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             if (count > 0) {
                                 Text(
                                     text = "×$count",
-                                    fontSize = 9.sp,
+                                    fontSize = 8.sp,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -457,7 +457,7 @@ private fun HandwritingCaptureEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = target,
-                fontSize = 34.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -466,14 +466,14 @@ private fun HandwritingCaptureEditor(
                 Text(
                     text = if (candidates.isEmpty()) tr(R.string.s_xiewanxianshishibieyulan) else tr(R.string.s_shibie) +
                         candidates.joinToString("  ") { it.char } + tr(R.string.s_querenhouanmubiaozi_jiyangben, target),
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (candidates.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface,
                 )
                 if (existingCount > 0) {
                     Text(
                         text = tr(R.string.s_yicai_geyangben_querenhouxinze_4269b, existingCount, existingCount + 1),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }

@@ -131,6 +131,7 @@ private fun generateColorScheme(seed: Color, seedContainer: Color, dark: Boolean
 fun XimeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themeId: String? = null,
+    useSystemFontScale: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -165,7 +166,9 @@ fun XimeTheme(
         generateColorScheme(seed, container, darkTheme)
     }
 
-    CompositionLocalProvider(
+    if (useSystemFontScale) {
+        MaterialTheme(colorScheme = colorScheme, content = content)
+    } else CompositionLocalProvider(
         LocalDensity provides Density(
             density = LocalDensity.current.density,
             fontScale = 1.0f

@@ -346,7 +346,7 @@ fun BackupSettingsContent(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ---------- 备份服务（词条同步与云端备份共用的通道） ----------
             SettingsSection(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,7 +72,7 @@ fun SettingsSection(
             text = title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(bottom = 6.dp)
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -98,7 +99,8 @@ fun SettingsItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 图标圆角背景
@@ -170,7 +172,8 @@ fun SettingsToggleItem(
                 if (onClick != null) Modifier.clickable(onClick = onClick)
                 else Modifier.clickable { onCheckedChange(!checked) }
             )
-            .padding(16.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -242,7 +245,8 @@ fun SettingsRadioItem(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(16.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -336,7 +340,8 @@ fun SchemaItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = isDownloaded && !isLoading, onClick = onClick)
-            .padding(16.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -752,6 +757,7 @@ fun CodeDisplayCard(
                                     Text(
                                         text = tr(R.string.s_xima_shu_ru_fa),
                                         fontSize = 12.sp,
+                                        style = SettingsPreviewTextStyle,
                                         color = onSurface,
                                         maxLines = 1
                                     )
@@ -780,6 +786,7 @@ fun CodeDisplayCard(
                                     Text(
                                         "shu ru fa",
                                         fontSize = 10.sp,
+                                        style = SettingsPreviewTextStyle,
                                         lineHeight = 1.sp,
                                         color = onSurface.copy(alpha = 0.6f)
                                     )
@@ -798,6 +805,7 @@ fun CodeDisplayCard(
                                         Text(
                                             text = tr(R.string.s_shurufa),
                                             fontSize = 13.sp,
+                                            style = SettingsPreviewTextStyle,
                                             color = primary,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1
@@ -807,6 +815,7 @@ fun CodeDisplayCard(
                                     Text(
                                         text = tr(R.string.s_lixue),
                                         fontSize = 13.sp,
+                                        style = SettingsPreviewTextStyle,
                                         color = onSurface,
                                         maxLines = 1
                                     )
@@ -924,6 +933,7 @@ fun CommentDisplayCard(
                                     Text(
                                         text = tr(R.string.s_shurufa),
                                         fontSize = 14.sp,
+                                        style = SettingsPreviewTextStyle,
                                         color = primary,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1
@@ -933,6 +943,7 @@ fun CommentDisplayCard(
                                         Text(
                                             text = "ltif",
                                             fontSize = 9.sp,
+                                            style = SettingsPreviewTextStyle,
                                             color = onSurface.copy(alpha = 0.5f),
                                             maxLines = 1
                                         )
@@ -943,6 +954,7 @@ fun CommentDisplayCard(
                             Text(
                                 text = tr(R.string.s_lixue),
                                 fontSize = 14.sp,
+                                style = SettingsPreviewTextStyle,
                                 color = onSurface,
                                 maxLines = 1
                             )
@@ -951,6 +963,7 @@ fun CommentDisplayCard(
                                 Text(
                                     text = "lixue",
                                     fontSize = 9.sp,
+                                    style = SettingsPreviewTextStyle,
                                     color = onSurface.copy(alpha = 0.5f),
                                     maxLines = 1
                                 )
@@ -1207,6 +1220,7 @@ fun CandidateTextSizeCard(
                     Text(
                         "shu ru fa",
                         fontSize = 10.sp,
+                        style = SettingsPreviewTextStyle,
                         lineHeight = 1.sp,
                         color = onSurface.copy(alpha = 0.6f)
                     )
@@ -1221,6 +1235,7 @@ fun CandidateTextSizeCard(
                         Text(
                             text = tr(R.string.s_shurufa),
                             fontSize = candidateTextSize.sp,
+                            style = SettingsPreviewTextStyle,
                             color = primary,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1
@@ -1230,6 +1245,7 @@ fun CandidateTextSizeCard(
                     Text(
                         text = tr(R.string.s_lixue),
                         fontSize = candidateTextSize.sp,
+                        style = SettingsPreviewTextStyle,
                         color = onSurface,
                         maxLines = 1
                     )

@@ -242,7 +242,7 @@ fun DeviceLinkSettingsContent(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!available) {
                 Row(
@@ -555,7 +555,7 @@ private fun DisplayPanel(
         ) {
             Text(
                 text = code?.chunked(3)?.joinToString(" ") ?: "——— ———",
-                fontSize = 30.sp,
+                fontSize = 26.5.sp,
                 letterSpacing = 4.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center

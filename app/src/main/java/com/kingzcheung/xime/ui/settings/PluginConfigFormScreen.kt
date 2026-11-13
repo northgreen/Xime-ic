@@ -177,7 +177,7 @@ fun PluginConfigFormScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             groupedFields.forEach { (section, sectionFields) ->
                 sectionContent(section, sectionFields)
@@ -211,7 +211,7 @@ fun PluginConfigFormScreen(
                     .padding(padding)
                     .padding(horizontal = 16.dp)
                     .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
             ) {
                 groupedFields.forEach { (section, sectionFields) ->
